@@ -6,10 +6,8 @@ import { computed } from "vue";
 import {
   PROJECT_ROLE_CODES,
   type WorkflowNode,
-  type Template,
 } from "../data/model";
 import { roleLabel } from "../labels";
-const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const props = defineProps<{
   node: WorkflowNode;
   type: string;
@@ -17,9 +15,7 @@ const props = defineProps<{
   builtin?: boolean;
   users: { id: string; name: string }[];
   roles: { id: string; name: string }[];
-  templates: Template[];
 }>();
-const emit = defineEmits<{ templates: [] }>();
 const { t } = useI18n();
 const options = computed(() =>
   props.node.assignment.mode === "members"
@@ -28,15 +24,6 @@ const options = computed(() =>
       ? props.roles
       : PROJECT_ROLE_CODES.map((id) => ({ id, name: roleLabel(t, id) })),
 );
-function applyTemplate(id: string) {
-  const item = props.templates.find((v) => v.id === id);
-  if (item && props.node.message)
-    Object.assign(props.node.message, {
-      title: item.title,
-      content: item.content,
-      attachments: clone(item.attachments),
-    });
-}
 </script>
 <template>
   <section v-if="readonly" class="config-block">
@@ -147,34 +134,7 @@ function applyTemplate(id: string) {
     </section>
     <section v-if="node.message" class="config-block">
       <h2>{{ t("workflow.messageContent") }}</h2>
-      <a-radio-group
-        v-model="node.message.source"
-        type="button"
-        :disabled="readonly"
-        ><a-radio value="custom">{{ t("workflow.custom") }}</a-radio
-        ><a-radio value="template">{{
-          t("workflow.messageTemplate")
-        }}</a-radio></a-radio-group
-      ><a-form :model="node.message" layout="vertical"
-        ><a-form-item v-if="node.message.source === 'template'"
-          ><template #label
-            ><span class="app-field-label">{{
-              t("workflow.messageTemplate")
-            }}</span></template
-          ><a-select
-            v-model="node.message.templateId"
-            :disabled="readonly"
-            :placeholder="t('workflow.select')"
-            @change="applyTemplate(String($event))"
-            ><a-option
-              v-for="item in templates.filter((v) => v.channel === node.kind)"
-              :key="item.id"
-              :value="item.id"
-              >{{ item.name }}</a-option
-            ></a-select
-          ><a-button @click="emit('templates')">{{
-            t("workflow.manageTemplates")
-          }}</a-button></a-form-item
+      <a-form :model="node.message" layout="vertical"
         ><a-form-item
           ><template #label
             ><span class="app-field-label">{{

@@ -8,8 +8,7 @@ import {
   onBeforeRouteUpdate,
 } from "vue-router";
 import { Message } from "@arco-design/web-vue";
-import AppPagination from "../../../design/components/AppPagination.vue";
-import AppDetailList from "../../../design/components/AppDetailList.vue";
+import AppDetailHeader from "../../../design/components/AppDetailHeader.vue";
 import ConfirmDialog from "../../../shared/components/ConfirmDialog.vue";
 import {
   IconPlus,
@@ -19,12 +18,10 @@ import {
   IconSearch,
   IconRefresh,
   IconFilter,
-  IconMore,
   IconLeft,
   IconRight,
 } from "@arco-design/web-vue/es/icon";
 import FlowCanvas from "../components/FlowCanvas.vue";
-import AttachmentField from "../components/AttachmentField.vue";
 import NodeConfig from "../components/NodeConfig.vue";
 import ConditionEditor from "../components/ConditionEditor.vue";
 import ColumnSettingsPopover from "../../../shared/components/ColumnSettingsPopover.vue";
@@ -37,7 +34,6 @@ import {
   type WorkflowNode,
   type NodeKind,
   type Branch,
-  type Template,
 } from "../data/model";
 import { nodeLabel, typeLabel } from "../labels";
 import { useUserStore } from "../../user-management/stores/users";
@@ -49,12 +45,11 @@ const route = useRoute(),
 const base = "/settings/workflow";
 const data = ref<Bootstrap>({
   definitions: [],
-  templates: [],
   dictionaries: {},
 });
 const loading = ref(false),
   busy = ref(false),
-  error = ref("");
+  loadError = ref("");
 const mode = computed(() => String(route.params.mode ?? "list"));
 const readOnly = computed(
   () => mode.value === "detail" || !!draft.value?.enabled,
@@ -181,15 +176,16 @@ const overlayDirty = computed(() =>
       : false,
 );
 function report(e: unknown) {
-  error.value = e instanceof WorkflowError ? e.code : "server";
-  Message.error(t(`workflow.errors.${error.value}`));
+  const code = e instanceof WorkflowError ? e.code : "server";
+  Message.error(t(`workflow.errors.${code}`));
 }
 async function load() {
   loading.value = true;
+  loadError.value = "";
   try {
     data.value = await api<Bootstrap>("bootstrap");
-    error.value = "";
   } catch (e) {
+    loadError.value = e instanceof WorkflowError ? e.code : "server";
     report(e);
   } finally {
     loading.value = false;
@@ -405,97 +401,6 @@ const beforeUnload = (e: BeforeUnloadEvent) => {
 };
 window.addEventListener("beforeunload", beforeUnload);
 onBeforeUnmount(() => window.removeEventListener("beforeunload", beforeUnload));
-const templateOpen = ref(false),
-  templateEdit = ref(false),
-  templateReadonly = ref(false),
-  templateForm = ref<Template>({
-    id: "",
-    name: "",
-    channel: "email",
-    title: "",
-    content: "",
-    attachments: [],
-  });
-const templateFilters = reactive({ name: '', channel: '' });
-const appliedTemplateFilters = reactive({ name: '', channel: '' });
-const templatePage = ref(1), templatePageSize = ref(10);
-const filteredTemplates = computed(() => data.value.templates.filter(item =>
-  item.name.toLocaleLowerCase().includes(appliedTemplateFilters.name.trim().toLocaleLowerCase()) &&
-  (!appliedTemplateFilters.channel || item.channel === appliedTemplateFilters.channel)));
-// 同一页面内的模板管理列表同样冻结首列与操作列，保持全页数据列表一致。
-const templateColumns = computed(() => freezeEdgeColumns([
-  { title: t('workflow.templateName'), dataIndex: 'name', width: 260 },
-  { title: t('workflow.channel'), dataIndex: 'channel', slotName: 'channel', width: 180 },
-  { title: t('workflow.operations'), slotName: 'templateOperations', width: 160 },
-]));
-const templateRows = computed(() => filteredTemplates.value.slice((templatePage.value - 1) * templatePageSize.value, templatePage.value * templatePageSize.value));
-function searchTemplates(reset = false) {
-  if (reset) Object.assign(templateFilters, { name: '', channel: '' });
-  Object.assign(appliedTemplateFilters, templateFilters);
-  templatePage.value = 1;
-}
-watch(() => filteredTemplates.value.length, count => {
-  templatePage.value = Math.min(templatePage.value, Math.max(1, Math.ceil(count / templatePageSize.value)));
-});
-function editTemplate(item?: Template, readonly = false) {
-  templateForm.value = item
-    ? { ...clone(item), attachments: clone(item.attachments ?? []) }
-    : {
-        id: "",
-        name: "",
-        channel: "email",
-        title: "",
-        content: "",
-        attachments: [],
-      };
-  templateReadonly.value = readonly;
-  templateEdit.value = true;
-}
-async function saveTemplate() {
-  busy.value = true;
-  try {
-    const f = templateForm.value;
-    await api(`templates${f.id ? "/" + f.id : ""}`, f.id ? "PUT" : "POST", f);
-    await load();
-    templateEdit.value = false;
-    Message.success(t("workflow.saved"));
-  } catch (e) {
-    report(e);
-  } finally {
-    busy.value = false;
-  }
-}
-async function fromMessage() {
-  if (!selected.value?.message) return;
-  templateForm.value = {
-    id: "",
-    name: "",
-    channel: selected.value.kind as "email" | "sms",
-    title: selected.value.message.title,
-    content: selected.value.message.content,
-    attachments: selected.value.message.attachments ?? [],
-  };
-  templateReadonly.value = false;
-  templateEdit.value = true;
-}
-function deleteTemplate(item: Template) {
-  askConfirm({
-    title: t("workflow.delete"),
-    description: t("workflow.deleteConfirm", { name: item.name }),
-    okText: t("workflow.delete"),
-    cancelText: t("workflow.cancel"),
-    beforeOk: async () => {
-      try {
-        await api(`templates/${item.id}`, "DELETE");
-        await load();
-        return true;
-      } catch (e) {
-        report(e);
-        return false;
-      }
-    },
-  });
-}
 const actorOptions = computed(() => [
   { id: "u-admin", name: t("workflow.currentActor") },
   ...users.users
@@ -506,12 +411,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 </script>
 <template>
   <div class="workflow-page">
-    <a-alert v-if="error" type="error" closable @close="error = ''"
-      >{{ t(`workflow.errors.${error}`) }}
-      <a-button type="text" @click="load">{{
-        t("workflow.retry")
-      }}</a-button></a-alert
-    ><a-spin :loading="loading" style="width: 100%"
+    <a-spin :loading="loading" style="width: 100%"
       ><template v-if="mode === 'list'"
         ><form class="filters panel" @submit.prevent="search()">
             <div
@@ -603,10 +503,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
                   createOpen = true;
                 "
                 ><IconPlus />{{ t("workflow.create") }}</a-button
-              ><a-button class="app-btn-neutral" @click="templateOpen = true">{{
-                  t("workflow.manageTemplates")
-                }}</a-button
-                ><ColumnSettingsPopover
+              ><ColumnSettingsPopover
                   v-model:visible="settings"
                   :items="columnItems"
                   :default-items="
@@ -665,52 +562,29 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
                   :aria-label="t('workflow.enabled')"
                   @change="toggle(record, $event)" /></template
               ><template #operations="{ record }"
-                ><a-space :size="12"
-                  ><a-button
-                    type="text"
+                ><div class="workflow-row-actions"
+                  ><a-link
                     @click="
                       router.push({
                         path: `${base}/${record.id}/detail`,
                         query: route.query,
                       })
                     "
-                    >{{ t("workflow.detail") }}</a-button
+                    >{{ t("workflow.detail") }}</a-link
                   ><template v-if="!record.enabled"
-                    ><a-button
-                      type="text"
+                    ><a-link
                       @click="
                         router.push({
                           path: `${base}/${record.id}/edit`,
                           query: route.query,
                         })
                       "
-                      >{{ t("workflow.edit") }}</a-button
-                    ><a-dropdown
-                      v-if="!record.builtin"
-                      :trigger="['hover', 'click']"
-                      position="br"
-                      popup-container="body"
-                      content-class="row-more-dropdown"
-                      arrow-class="row-more-arrow"
-                      show-arrow
-                      ><a-button
-                        type="text"
-                        size="mini"
-                        :aria-label="t('workflow.more')"
-                        :title="t('workflow.more')"
-                        ><IconMore /></a-button
-                      ><template #content
-                        ><a-doption
-                          class="row-more-danger"
-                          @click="remove(record)"
-                          >{{ t("workflow.delete") }}</a-doption
-                        ></template
-                      ></a-dropdown
-                    >
-                  </template></a-space
+                      >{{ t("workflow.edit") }}</a-link
+                    ><a-link v-if="!record.builtin" status="danger" @click="remove(record)">{{ t('workflow.delete') }}</a-link>
+                  </template></div
                 ></template
               ><template #empty
-                ><a-empty
+                ><div v-if="loadError" class="workflow-load-error"><p>{{ t(`workflow.errors.${loadError}`) }}</p><a-button @click="load">{{ t('workflow.retry') }}</a-button></div><a-empty v-else
                   :description="
                     records.length ? t('workflow.empty') : t('workflow.noMatch')
                   " /></template
@@ -771,33 +645,14 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
             </nav>
           </section></template
       ><template v-else
-        ><header class="panel editor-header">
-          <div class="editor-location"><a-button type="text" class="workflow-back" :aria-label="t('workflow.backToList')" @click="router.push({ path: base, query: route.query })"><IconLeft /></a-button><a-breadcrumb
-            ><a-breadcrumb-item
-              ><router-link :to="{ path: base, query: route.query }">{{
-                t("workflow.title")
-              }}</router-link></a-breadcrumb-item
-            ><a-breadcrumb-item>{{
-              readOnly ? t("workflow.detailPage") : t("workflow.editPage")
-            }}</a-breadcrumb-item></a-breadcrumb></div
-          ><a-space v-if="!readOnly && !missing"            ><template v-if="!readOnly && !missing"
-              ><a-button
-                :disabled="historyIndex <= 0"
-                :aria-label="t('workflow.undo')"
-                @click="undo(-1)"
-                ><IconUndo /></a-button
-              ><a-button
-                :disabled="historyIndex >= history.length - 1"
-                :aria-label="t('workflow.redo')"
-                @click="undo(1)"
-                ><IconRedo /></a-button
-              ><a-button class="workflow-close" @click="router.push({ path: base, query: route.query })">{{ t('workflow.close') }}</a-button
-              ><a-button type="primary" :loading="busy" @click="save">{{
-                t("workflow.save")
-              }}</a-button></template
-            ></a-space
-          >
-        </header>
+        ><AppDetailHeader class="workflow-detail-header" :ancestor-back="() => router.push({ path: base, query: route.query })" :ancestor-label="t('workflow.title')" :current-label="readOnly ? t('workflow.detailPage') : t('workflow.editPage')">
+          <template v-if="!readOnly && !missing" #actions>
+            <a-tooltip :content="t('workflow.undo')"><a-button class="app-btn-neutral" :disabled="historyIndex <= 0" :aria-label="t('workflow.undo')" @click="undo(-1)"><IconUndo /></a-button></a-tooltip>
+            <a-tooltip :content="t('workflow.redo')"><a-button class="app-btn-neutral" :disabled="historyIndex >= history.length - 1" :aria-label="t('workflow.redo')" @click="undo(1)"><IconRedo /></a-button></a-tooltip>
+            <a-button class="workflow-close" @click="router.push({ path: base, query: route.query })">{{ t('workflow.close') }}</a-button>
+            <a-button type="primary" :loading="busy" @click="save">{{ t('workflow.save') }}</a-button>
+          </template>
+        </AppDetailHeader>
         <a-result
           v-if="missing"
           status="404"
@@ -807,7 +662,6 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
             <div class="canvas" :aria-label="t('workflow.canvas')">
               <FlowCanvas
                 :nodes="draft.nodes"
-                :template-labels="Object.fromEntries(data.templates.map(item => [item.id, item.name]))"
                 :assignee-labels="Object.fromEntries([...roles, ...actorOptions].map(person => [person.id, person.name]))"
                 :readonly="readOnly"
                 :locked="!!draft.builtin"
@@ -900,11 +754,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
           :builtin="!!draft?.builtin"
           :users="actorOptions"
           :roles="roles"
-          :templates="data.templates"
-          @templates="templateOpen = true"
-        /><a-button v-if="selected.message && !readOnly" @click="fromMessage">{{
-          t("workflow.saveAsTemplate")
-        }}</a-button></template
+        /></template
       >
       <section v-if="selectedBranch" class="panel">
         <a-alert>{{
@@ -938,88 +788,6 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
         ></template
       ></a-drawer
     >
-    <a-drawer
-      v-model:visible="templateOpen"
-      :width="'min(800px, 100vw)'"
-      :title="t('workflow.manageTemplates')"
-      :footer="false"
-      ><form class="filters panel" @submit.prevent="searchTemplates()">
-        <label class="filter-field"><span class="app-field-label">{{ t('workflow.templateName') }}</span><a-input v-model="templateFilters.name" :max-length="20" :placeholder="t('workflow.input')" :aria-label="t('workflow.templateName')" /></label>
-        <label class="filter-field"><span class="app-field-label">{{ t('workflow.channel') }}</span><a-select v-model="templateFilters.channel" :aria-label="t('workflow.channel')"><a-option value="">{{ t('workflow.every') }}</a-option><a-option value="email">{{ nodeLabel(t, 'email') }}</a-option><a-option value="sms">{{ nodeLabel(t, 'sms') }}</a-option></a-select></label>
-        <a-space><a-button html-type="submit" type="primary"><IconSearch />{{ t('workflow.search') }}</a-button><a-button @click="searchTemplates(true)"><IconRefresh />{{ t('workflow.reset') }}</a-button></a-space>
-      </form><section class="panel">
-        <a-button type="primary" @click="editTemplate()">{{
-          t("workflow.createTemplate")
-        }}</a-button
-        ><a-table :data="templateRows" :columns="templateColumns" :bordered="false" :pagination="false" :scroll="{ x: 600 }">
-          <template #empty>{{ t('workflow.empty') }}</template>
-          <template #channel="{ record }">{{ nodeLabel(t, record.channel) }}</template>
-          <template #templateOperations="{ record }"><a-space>
-            <a-button type="text" @click="editTemplate(record, true)">{{ t('workflow.detail') }}</a-button>
-            <a-button type="text" @click="editTemplate(record)">{{ t('workflow.edit') }}</a-button>
-            <a-dropdown trigger="click" @select="deleteTemplate(record)"><a-button type="text" :aria-label="t('workflow.more')"><IconMore /></a-button><template #content><a-doption value="delete">{{ t('workflow.delete') }}</a-doption></template></a-dropdown>
-          </a-space></template>
-        </a-table>
-        <AppPagination v-model:current="templatePage" v-model:page-size="templatePageSize" :total="filteredTemplates.length" :page-sizes="[10, 50, 100, 500]" />
-      </section></a-drawer
-    >
-    <a-modal
-      v-model:visible="templateEdit"
-      :width="'min(560px, calc(100vw - 32px))'"
-      :title="t('workflow.messageTemplate')"
-      :mask-closable="false"
-      :footer="!templateReadonly"
-      :on-before-ok="
-        async () => {
-          await saveTemplate();
-          return !templateEdit;
-        }
-      "
-      ><AppDetailList v-if="templateReadonly" :fields="[
-        { key: 'channel', label: t('workflow.channel'), value: nodeLabel(t, templateForm.channel) },
-        { key: 'name', label: t('workflow.templateName'), value: templateForm.name },
-        { key: 'title', label: t('workflow.messageTitle'), value: templateForm.title },
-        { key: 'content', label: t('workflow.content'), value: templateForm.content },
-        { key: 'attachments', label: t('workflow.attachments'), value: templateForm.attachments.map(file => file.name).join('、') || '—' },
-      ]" /><a-form v-else :model="templateForm" layout="vertical"
-        ><a-form-item
-          ><template #label
-            ><span class="app-field-label">{{
-              t("workflow.channel")
-            }}</span></template
-          ><a-select v-model="templateForm.channel" :disabled="templateReadonly"
-            ><a-option value="email">{{ nodeLabel(t, "email") }}</a-option
-            ><a-option value="sms">{{
-              nodeLabel(t, "sms")
-            }}</a-option></a-select
-          ></a-form-item        ><a-form-item
-          v-for="field in ['name', 'title', 'content'] as const"
-          :key="field"
-          ><template #label
-            ><span class="app-field-label">{{
-              field === "name"
-                ? t("workflow.templateName")
-                : field === "title"
-                  ? t("workflow.messageTitle")
-                  : t("workflow.content")
-            }}</span></template
-          ><a-textarea
-            v-if="field === 'content'"
-            v-model="templateForm[field]"
-            :aria-label="t('workflow.content')"
-            :max-length="500"
-            :disabled="templateReadonly" /><a-input
-            v-else
-            v-model="templateForm[field]"
-            :aria-label="field === 'name' ? t('workflow.templateName') : field === 'title' ? t('workflow.messageTitle') : t('workflow.content')"
-            :max-length="20"
-            :disabled="templateReadonly" /></a-form-item
-
-          ><a-form-item :label="t('workflow.attachments')"><AttachmentField v-model="templateForm.attachments" /></a-form-item
-        ></a-form
-      ></a-modal
-    >
-
     <ConfirmDialog
       :visible="!!pendingConfirm"
       :title="pendingConfirm?.title ?? ''"
@@ -1033,6 +801,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
   </div>
 </template>
 <style scoped>
+.workflow-load-error { padding: 32px 16px; color: var(--app-text-secondary); text-align: center; }
 .workflow-page > :deep(.arco-spin) {
   display: flex;
   flex-direction: column;
@@ -1047,9 +816,12 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 }
 .workflow-page {
   display: grid;
+  align-content: start;
   gap: 12px;
   min-width: 0;
+  width: 100%;
 }
+.workflow-detail-header { width: 100%; box-sizing: border-box; align-self: stretch; }
 .panel {
   background: var(--app-surface-container);
   padding: 16px;
@@ -1085,26 +857,11 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
   width: var(--mt-ds-filter-width);
   max-width: 100%;
 }
+.workflow-row-actions { display: inline-flex; align-items: center; gap: 12px; font-weight: 400; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
 .toolbar :deep(.settings-trigger) { margin-inline-start: auto; }
-.workflow-back { width: 32px; height: 32px; min-width: 32px; padding: 0; color: var(--app-text-secondary); border: 0; flex-shrink: 0; }
 .workflow-close { background: transparent; border: 1px solid var(--app-divider); color: var(--app-text-primary); }
 .workflow-close:hover { background: transparent; border-color: var(--app-color-primary); color: var(--app-color-primary); }
-.workflow-back:hover { color: var(--app-color-primary); background: var(--app-primary-light-bg); }
-.editor-location { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.editor-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-.editor-header {
-  position: sticky;
-  top: 56px;
-  z-index: 5;
-  flex-wrap: wrap;
-}
 .canvas {
   overflow: auto;
   min-height: 620px;
@@ -1138,9 +895,6 @@ h2 {
 @media (max-width: 900px) {
   .toolbar {
     flex-wrap: wrap;
-  }
-  .editor-header {
-    position: static;
   }
   .canvas {
     padding: 24px 12px;
@@ -1195,9 +949,6 @@ h2 {
 .canvas-panel h2 {
   padding: 8px 0;
   margin: 0 0 12px;
-}
-.editor-header {
-  margin-bottom: 0;
 }
 /* 窄屏：每个筛选单元独占一行、控件占满可用宽度（DESIGN.md · Filter geometry）。 */
 @media (max-width: 760px) {

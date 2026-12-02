@@ -38,6 +38,7 @@
     "contracts:generate": "node scripts/generate-task-types.mjs",
     "contracts:check": "node scripts/generate-task-types.mjs --check",
     "dev:business": "node scripts/dev-business.mjs",
-    "test:business": "node scripts/verify-business-flow.mjs"
+    "test:business": "node scripts/verify-business-flow.mjs",
+    "test:assistant": "node scripts/verify-assistant-drag.mjs"
   }
 }

@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n';
 import { IconPlus, IconDelete, IconRight } from '@arco-design/web-vue/es/icon';
 import { newCondition, type WorkflowNode, type NodeKind, type Branch } from '../data/model';
 import { nodeLabel, roleLabel } from '../labels';
-const props = defineProps<{ nodes: WorkflowNode[]; readonly: boolean; locked?: boolean; root?: boolean; assigneeLabels?: Record<string, string>; templateLabels?: Record<string, string> }>();
+const props = defineProps<{ nodes: WorkflowNode[]; readonly: boolean; locked?: boolean; root?: boolean; assigneeLabels?: Record<string, string>; }>();
 const emit = defineEmits<{
   add: [nodes: WorkflowNode[], index: number, kind: NodeKind];
   select: [node: WorkflowNode]; branch: [branch: Branch, node: WorkflowNode]; change: [];
@@ -24,7 +24,7 @@ const groups: { label: string; kinds: NodeKind[] }[] = [
   { label: 'branchGroup', kinds: ['condition', 'parallel'] },
 ];
 function summary(node: WorkflowNode) {
-  if (['email', 'sms'].includes(node.kind)) return t('workflow.templateSummary', { value: props.templateLabels?.[node.message?.templateId ?? ''] || node.message?.title || t('workflow.select') });
+  if (['email', 'sms'].includes(node.kind)) return t('workflow.notificationSummary', { value: node.message?.title || t('workflow.select') });
   if (['lims', 'tara'].includes(node.kind) && !node.assignment.ids.length) return t('workflow.automaticGroup');
   if (node.assignment.mode === 'auto') return t('workflow.auto');
   if (node.assignment.mode === 'field') return t('workflow.responsible');
@@ -65,7 +65,7 @@ function removeBranch(node: WorkflowNode, branch: Branch) {
                   </button>
                   <a-button v-if="!readonly && !locked && !branch.fallback && nodes[index - 1].branches!.length > 3" class="branch-delete" type="text" :aria-label="t('workflow.delete')" @click="removeBranch(nodes[index - 1], branch)"><IconDelete /></a-button>
                 </div>
-                <FlowSequence :nodes="branch.nodes" :readonly="readonly" :locked="locked" :assignee-labels="assigneeLabels" :template-labels="templateLabels" @add="(a, b, c) => emit('add', a, b, c)" @select="emit('select', $event)" @branch="(a, b) => emit('branch', a, b)" @change="emit('change')" />
+                <FlowSequence :nodes="branch.nodes" :readonly="readonly" :locked="locked" :assignee-labels="assigneeLabels" @add="(a, b, c) => emit('add', a, b, c)" @select="emit('select', $event)" @branch="(a, b) => emit('branch', a, b)" @change="emit('change')" />
               </div>
             </div>
           </div>

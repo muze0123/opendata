@@ -78,17 +78,8 @@ export interface Definition {
   builtin?: "extension" | "risk";
   nodes: WorkflowNode[];
 }
-export interface Template {
-  id: string;
-  name: string;
-  channel: "email" | "sms";
-  title: string;
-  content: string;
-  attachments: Attachment[];
-}
 export interface Bootstrap {
   definitions: Definition[];
-  templates: Template[];
   dictionaries: Record<string, string[]>;
 }
 export const newCondition = (): Condition => ({

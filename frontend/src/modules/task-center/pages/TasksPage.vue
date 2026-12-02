@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { type TableColumnData } from '@arco-design/web-vue';
-import { IconFilter, IconLeft, IconMore, IconPlus, IconRefresh, IconRight, IconSearch, IconSettings } from '@arco-design/web-vue/es/icon';
+import { IconFilter, IconLeft, IconPlus, IconRefresh, IconRight, IconSearch, IconSettings } from '@arco-design/web-vue/es/icon';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useLocaleStore } from '../../../app/stores/locale';
@@ -43,7 +43,7 @@ const localeStore = useLocaleStore();
 
 /* ------------------------------------------------------------------ 页签 */
 
-const TAB_KEYS: TaskTab[] = ['all', 'pending', 'processed', 'created', 'copied'];
+const TAB_KEYS: TaskTab[] = ['all', 'pending', 'processed', 'created', 'involved', 'copied'];
 const activeTab = ref<TaskTab>('all');
 
 function matchesTab(task: TaskRecord, tab: TaskTab = activeTab.value) {
@@ -51,6 +51,8 @@ function matchesTab(task: TaskRecord, tab: TaskTab = activeTab.value) {
   if (tab === 'pending') return ['pending', 'in-progress'].includes(task.status) && task.assignees.includes(currentTaskUser);
   if (tab === 'processed') return task.records.some(record => record.operator === currentTaskUser && ['execute', 'approve', 'reject', 'return', 'finish', 'transfer'].includes(record.action));
   if (tab === 'created') return task.creator === currentTaskUser;
+  /* 我参与的：当前用户在处理人名单中，不限任务状态；与「待处理的」按状态区分 */
+  if (tab === 'involved') return task.assignees.includes(currentTaskUser);
   if (tab === 'copied') return task.copiedUsers.includes(currentTaskUser);
   return false;
 }
@@ -481,10 +483,7 @@ function onEditOrchestration() { router.push({ name: 'task-orchestration' }); }
             <a-link @click="openDetail(record)">{{ t('tasks.actions.detail') }}</a-link>
             <a-link v-if="isActiveTask(record)" @click="executeTask(record)">{{ t('tasks.actions.execute') }}</a-link>
             <a-link v-else-if="canDeleteTask(record)" status="danger" @click="requestListAction(record, 'delete')">{{ t('tasks.actions.delete') }}</a-link>
-            <a-dropdown v-if="isActiveTask(record)" :trigger="['hover', 'click']" position="br" popup-container="body" content-class="row-more-dropdown" arrow-class="row-more-arrow" show-arrow>
-              <button type="button" class="tasks-row-more" :aria-label="t('tasks.actions.more')" :title="t('tasks.actions.more')"><IconMore :size="16" /></button>
-              <template #content><a-doption class="row-more-danger" @click="requestListAction(record, 'cancel')">{{ t('tasks.actions.cancel') }}</a-doption></template>
-            </a-dropdown>
+            <a-link v-if="isActiveTask(record)" @click="requestListAction(record, 'cancel')">{{ t('tasks.actions.cancel') }}</a-link>
           </div>
         </template>
         <template #empty>

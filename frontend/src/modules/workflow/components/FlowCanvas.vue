@@ -11,7 +11,6 @@ const props = defineProps<{
   locked?: boolean;
   root?: boolean;
   assigneeLabels?: Record<string, string>;
-  templateLabels?: Record<string, string>;
 }>();
 const emit = defineEmits<{
   add: [nodes: WorkflowNode[], index: number, kind: NodeKind];

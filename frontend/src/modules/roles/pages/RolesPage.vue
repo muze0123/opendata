@@ -3,10 +3,10 @@ import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { Message } from '@arco-design/web-vue';
-import { IconMore, IconPlus, IconSettings, IconSearch, IconRefresh, IconLeft, IconRight } from '@arco-design/web-vue/es/icon';
-import ColumnSettingsPopover, { type ColumnSettingsItem } from '../../../shared/components/ColumnSettingsPopover.vue';
+import { IconPlus, IconSearch, IconRefresh, IconLeft, IconRight } from '@arco-design/web-vue/es/icon';
 import { freezeEdgeColumns } from '../../../shared/tableColumns';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
+import AppDetailHeader from '../../../design/components/AppDetailHeader.vue';
 import { roles } from '../../user-management/data/users';
 import { enabledApps, useRoleStore } from '../data/roles';
 import { actionLabel, moduleLabel } from '../labels';
@@ -55,13 +55,11 @@ const pageNumbers = computed(() => { const start = Math.max(1, Math.min(page.val
 function setPage(value: number | undefined) { if (value) page.value = Math.max(1, Math.min(totalPages.value, Math.floor(value))); }
 watch(() => [route.query.name, route.query.description], () => Object.assign(filters, { name: String(route.query.name ?? ''), description: String(route.query.description ?? '') }));
 const visibleRecords = computed(() => records.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
-const settings = ref(false);
-const defaultColumns = [{ key: 'name', visible: true, disabled: true }, { key: 'description', visible: true }];
-const columnState = ref(defaultColumns.map(item => ({ ...item })));
-const defaultColumnItems = computed(() => defaultColumns.map(item => ({ ...item, label: t(`roleManagement.${item.key}`) })));
-const columnItems = computed(() => columnState.value.map(item => ({ ...item, label: t(`roleManagement.${item.key}`) })));
-const columns = computed(() => freezeEdgeColumns(columnItems.value.filter(item => item.visible).map(item => ({ title: item.label, dataIndex: item.key, slotName: item.key, width: item.key === 'name' ? 240 : item.key === 'operations' ? 230 : undefined, ellipsis: true, tooltip: true })).concat([{ title: t('roleManagement.operations'), dataIndex: 'operations', slotName: 'operations', width: 230, ellipsis: false, tooltip: false }])));
-function updateColumns(items: ColumnSettingsItem[]) { columnState.value = items; }
+const columns = computed(() => freezeEdgeColumns([
+  { title: t('roleManagement.name'), dataIndex: 'name', width: 240, ellipsis: true, tooltip: true },
+  { title: t('roleManagement.description'), dataIndex: 'description', ellipsis: true, tooltip: true },
+  { title: t('roleManagement.operations'), dataIndex: 'operations', slotName: 'operations', width: 230 },
+]));
 function open(mode: 'new'|'edit'|'detail', id?: string) { void router.push({ path: mode === 'new' ? `${base}/new` : `${base}/${id}/${mode}`, query: route.query }); }
 const target = ref<string>();
 function requestDelete(id: string) { if (id === 'r0') return; if (store.linked(id)) { Message.warning(t('roleManagement.linked')); return; } target.value = id; }
@@ -80,15 +78,12 @@ const title = computed(() => readOnly.value ? t('roleManagement.detail') : editi
         <label class="filter-field"><span class="app-field-label">{{ t('roleManagement.name') }}</span><a-input class="app-filter-control" v-model="filters.name" :placeholder="t('roleManagement.placeholder')" allow-clear /></label>
         <label class="filter-field"><span class="app-field-label">{{ t('roleManagement.description') }}</span><a-input class="app-filter-control" v-model="filters.description" :placeholder="t('roleManagement.placeholder')" allow-clear /></label>
         <a-button type="primary" html-type="submit"><template #icon><IconSearch /></template>{{ t('roleManagement.search') }}</a-button><a-button class="app-btn-neutral" @click="search(true)"><template #icon><IconRefresh /></template>{{ t('roleManagement.reset') }}</a-button>
-        <div class="list-settings">
-          <ColumnSettingsPopover v-model:visible="settings" :items="columnItems" :default-items="defaultColumnItems" :title="t('roleManagement.columns')" :list-aria-label="t('roleManagement.columns')" :show-label="t('roleManagement.show')" :restore-label="t('roleManagement.restore')" @change="updateColumns"><a-tooltip :content="t('roleManagement.columns')"><a-button class="app-btn-neutral role-icon-button" :aria-label="t('roleManagement.columns')"><IconSettings /></a-button></a-tooltip></ColumnSettingsPopover>
 
-        </div>
       </form>
       <section class="role-panel">
         <div class="role-toolbar"><a-button type="primary" @click="open('new')"><template #icon><IconPlus /></template>{{ t('roleManagement.new') }}</a-button></div>
         <a-table row-key="id" :data="visibleRecords" :columns="columns" :pagination="false" size="large" :bordered="false" :scroll="{ x: 760 }">
-          <template #operations="{ record }"><div class="row-actions"><a-link @click="open('detail', record.id)">{{ t('roleManagement.detail') }}</a-link><template v-if="record.id !== 'r0'"><a-link @click="open('edit', record.id)">{{ t('roleManagement.edit') }}</a-link><a-dropdown :trigger="['hover', 'click']" position="br" popup-container="body" content-class="row-more-dropdown" arrow-class="row-more-arrow" show-arrow><button type="button" class="role-row-more" :aria-label="t('roleManagement.more')" :title="t('roleManagement.more')"><IconMore :size="16" /></button><template #content><a-doption class="row-more-danger" @click="requestDelete(record.id)">{{ t('roleManagement.delete') }}</a-doption></template></a-dropdown></template></div></template>
+          <template #operations="{ record }"><div class="row-actions"><a-link @click="open('detail', record.id)">{{ t('businessTasks.view') }}</a-link><template v-if="record.id !== 'r0'"><a-link @click="open('edit', record.id)">{{ t('roleManagement.edit') }}</a-link><a-link status="danger" @click="requestDelete(record.id)">{{ t('roleManagement.delete') }}</a-link></template></div></template>
           <template #empty><a-empty :description="t('roleManagement.empty')" /></template>
         </a-table>
         <nav class="role-pagination app-pagination" :aria-label="t('audit.table.navigation')">
@@ -100,7 +95,12 @@ const title = computed(() => readOnly.value ? t('roleManagement.detail') : editi
       </section>
     </template>
     <template v-else>
-      <header class="role-header"><a-breadcrumb><a-breadcrumb-item><router-link :to="{ path: base, query: route.query }">{{ t('roleManagement.title') }}</router-link></a-breadcrumb-item><a-breadcrumb-item>{{ title }}</a-breadcrumb-item></a-breadcrumb><a-space><a-button @click="router.push({ path: base, query: route.query })">{{ readOnly || missing ? t('roleManagement.back') : t('roleManagement.cancel') }}</a-button><a-button v-if="!readOnly && !missing && current?.id !== 'r0'" type="primary" :loading="saving" @click="save">{{ t('roleManagement.confirm') }}</a-button></a-space></header>
+      <AppDetailHeader class="role-detail-header" :ancestor-back="() => router.push({ path: base, query: route.query })" :ancestor-label="t('roleManagement.title')" :current-label="title">
+        <template v-if="!readOnly && !missing && current?.id !== 'r0'" #actions>
+          <a-button class="app-btn-neutral" @click="router.push({ path: base, query: route.query })">{{ t('roleManagement.cancel') }}</a-button>
+          <a-button type="primary" :loading="saving" @click="save">{{ t('roleManagement.confirm') }}</a-button>
+        </template>
+      </AppDetailHeader>
       <a-result v-if="missing || (editing && current?.id === 'r0')" status="404" :title="t('roleManagement.unavailable')" />
       <template v-else>
         <section class="role-panel"><h2>{{ t('roleManagement.basic') }}</h2>
@@ -114,6 +114,7 @@ const title = computed(() => readOnly.value ? t('roleManagement.detail') : editi
           <a-tabs v-model:active-key="app"><a-tab-pane v-for="application in enabledApps" :key="application.id" :title="application.name"><div class="matrix-scroll"><table class="permission-matrix"><thead><tr><th>{{ t('roleManagement.level1') }}</th><th>{{ t('roleManagement.level2') }}</th><th>{{ t('roleManagement.level3') }}</th></tr></thead><tbody><tr v-for="(row, index) in application.rows" :key="row.id"><td v-if="index === 0 || application.rows[index-1].group !== row.group" :rowspan="application.rows.filter(item => item.group === row.group).length">{{ moduleLabel(t, row.group) }}</td><td><a-checkbox :model-value="checked(ids(application.id,row.id,row.actions))" :indeterminate="partial(ids(application.id,row.id,row.actions))" :disabled="readOnly" @change="toggle(ids(application.id,row.id,row.actions), $event)">{{ moduleLabel(t,row.page) }}</a-checkbox></td><td><div class="permission-actions"><a-checkbox v-for="action in row.actions" :key="action" :model-value="form.permissions.includes(`${application.id}.${row.id}.${action}`)" :disabled="readOnly" @change="toggle([`${application.id}.${row.id}.${action}`], $event)">{{ actionLabel(t,action) }}</a-checkbox></div></td></tr></tbody></table></div></a-tab-pane></a-tabs>
         </section>
       </template>
+
     </template>
     <ConfirmDialog
       :visible="!!target"
@@ -135,20 +136,20 @@ const title = computed(() => readOnly.value ? t('roleManagement.detail') : editi
   </div>
 </template>
 <style scoped>
-.roles-page { display: grid; gap: 12px; min-width: 0; }
+.roles-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; width: 100%; align-self: start; }
 .role-panel, .role-filters, .role-header { padding: 16px; background: var(--app-surface); }
-.role-header, .row-actions, .list-settings { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.role-header, .row-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 /* 筛选条（2026-11-09 用户裁决）：字段名在上、控件在下，12px / 4px / 左对齐 / 200px，
-   条件与查询/重置/列设置统一 16px 栅栏换行分布，按钮紧跟最后一个条件右侧且左对齐 */
-.role-filters { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--mt-ds-space-4); border-radius:var(--mt-ds-control-radius); }
+   条件与查询/重置统一 16px 栅栏换行分布，按钮紧跟最后一个条件右侧且左对齐 */
+.role-filters { box-sizing:border-box; flex:none; display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--mt-ds-space-4); border-radius:var(--mt-ds-control-radius); }
 .filter-field { display:grid; grid-template-columns:minmax(0, var(--mt-ds-filter-width)); align-items:start; justify-items:start; gap:var(--mt-ds-space-1); min-width:0; }
 .filter-field :deep(.app-filter-control) { width:var(--mt-ds-filter-width); max-width:100%; }
-.list-settings { margin-left:0; gap:var(--mt-ds-space-4); }
-.role-header { justify-content:space-between; position:sticky; top:56px; z-index:5; }
+
+.role-detail-header { width:100%; box-sizing:border-box; align-self:stretch; }
 h2 { font-size:16px; font-weight:600; line-height:24px; margin:0 0 12px; padding:8px 0; color:var(--color-text-1); }
 .role-toolbar { margin-bottom:16px; }
-.role-panel { min-width:0; border-radius:2px; }
-.role-icon-button { width:32px; height:32px; padding:0; font-size:16px; }
+.role-panel { width:100%; box-sizing:border-box; min-width:0; border-radius:2px; }
+
 .role-pagination { display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:8px; margin-top:16px; color:var(--color-text-3); }
 .pagination-total { margin-right:8px; }
 .pagination-pages { display:flex; align-items:center; gap:8px; margin-right:8px; }

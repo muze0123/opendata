@@ -185,7 +185,7 @@ function onEmailSaved(email: string) {
 </template>
 
 <style scoped>
-.account-page { background: var(--app-surface); padding: 24px 24px 16px; min-height: 360px; }
+.account-page { background: var(--app-surface); padding: 16px; min-height: 360px; }
 .account-card { max-width: 640px; }
 .account-fields { margin: 0; display: grid; gap: 20px; }
 .account-row { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: start; }
@@ -210,7 +210,7 @@ dd { margin: 0; color: var(--color-text-1); font-size: 14px; line-height: 22px; 
 .account-avatar-input { display: none; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 @media (max-width: 600px) {
-  .account-page { padding: 12px 12px 16px; }
+  .account-page { padding: 16px; }
   .account-row { grid-template-columns: 80px 1fr; gap: 12px; }
 }
 </style>

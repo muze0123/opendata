@@ -430,8 +430,8 @@ function rowActions(status: PartStatus | ''): RowAction[] {
   return base;
 }
 /** 操作列分流（DESIGN.md · Row action overflow）：前 2 个直显，其余进「···」下拉。 */
-function inlineRowActions(status: PartStatus | ''): RowAction[] { return rowActions(status).slice(0, 2); }
-function overflowRowActions(status: PartStatus | ''): RowAction[] { return rowActions(status).slice(2); }
+function inlineRowActions(status: PartStatus | ''): RowAction[] { const actions = rowActions(status); return actions.length <= 3 ? actions : actions.slice(0, 2); }
+function overflowRowActions(status: PartStatus | ''): RowAction[] { const actions = rowActions(status); return actions.length > 3 ? actions.slice(2) : []; }
 const ROW_ACTION_LABEL: Record<RowAction, () => string> = {
   detail: () => t('parts.detail'),
   edit: () => t('parts.edit'),

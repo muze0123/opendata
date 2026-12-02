@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import {
   builtins,
   validateDefinition,
-  validateAttachments,
   start,
   act,
   terminate,
@@ -81,13 +80,32 @@ function effects(instance) {
     e.applied = true;
   }
 }
+// Retain materialized notification content from definitions created before
+// template management was retired. Historical template records remain untouched.
+function inlineMessageContent(definition) {
+  const visit = (nodes) => {
+    for (const node of nodes) {
+      if (node.message?.source === "template") {
+        const legacy = all("template").find(item => item.id === node.message.templateId);
+        node.message.title ||= legacy?.title ?? "";
+        node.message.content ||= legacy?.content ?? "";
+        node.message.attachments ??= legacy?.attachments ?? [];
+        node.message.source = "custom";
+        delete node.message.templateId;
+      }
+      for (const branch of node.branches ?? []) visit(branch.nodes);
+    }
+  };
+  visit(definition.nodes);
+  return definition;
+}
+
 export function dispatch(method, path, body, actor) {
   const parts = path.split("/").filter(Boolean).slice(2),
     [resource, id, operation] = parts;
   if (method === "GET" && resource === "bootstrap")
     return {
-      definitions: all("definition"),
-      templates: all("template"),
+      definitions: all("definition").map(inlineMessageContent),
       instances: all("instance"),
       activities: all("activity"),
       risks: all("risk"),
@@ -121,7 +139,7 @@ export function dispatch(method, path, body, actor) {
       put("definition", d);
       return d;
     }
-    const d = get("definition", id);
+    const d = inlineMessageContent(get("definition", id));
     if (method === "DELETE") {
       requireValue(!d.enabled && !d.builtin, "locked");
       requireValue(
@@ -183,44 +201,9 @@ export function dispatch(method, path, body, actor) {
       return d;
     }
   }
-  if (resource === "templates") {
-    if (method === "POST" || method === "PUT") {
-      requireValue(
-        ["email", "sms"].includes(body.channel) &&
-          body.name?.trim() &&
-          body.name.length <= 20 &&
-          body.title?.trim() &&
-          body.title.length <= 20 &&
-          body.content?.trim() &&
-          body.content.length <= 500,
-        "message",
-      );
-      requireValue(
-        !all("template").some((t) => t.id !== id && t.name.toLowerCase() === body.name.trim().toLowerCase()),
-        "duplicate",
-      );
-      validateAttachments(body.attachments);
-      if (id) get("template", id);
-      const item = { ...body, name: body.name.trim(), id: id ?? randomUUID() };
-      put("template", item);
-      return item;
-    }
-    if (method === "DELETE") {
-      get("template", id);
-      requireValue(
-        !all("definition").some((d) => JSON.stringify(d.nodes).includes(id)),
-        "referenced",
-      );
-      db.prepare("DELETE FROM records WHERE kind=? AND id=?").run(
-        "template",
-        id,
-      );
-      return {};
-    }
-  }
   if (resource === "instances") {
     if (method === "POST" && !id) {
-      const d = get("definition", body.definitionId);
+      const d = inlineMessageContent(get("definition", body.definitionId));
       const context = body.context ?? {};
       context.returnCount = 0;
       if (d.builtin) {

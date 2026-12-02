@@ -166,8 +166,8 @@ function attachmentIcon(fileName: string) {
   return fileName.toLowerCase().endsWith('.pdf') ? IconFilePdf : IconFile;
 }
 /** 操作列收纳（DESIGN.md · Row action overflow）：按矩阵取有序动作，前 2 个直显，其余进「…」下拉 */
-function inlineActions(status: Regulation['status']): RowAction[] { return rowActions(status).slice(0, 2); }
-function overflowActions(status: Regulation['status']): RowAction[] { return rowActions(status).slice(2); }
+function inlineActions(status: Regulation['status']): RowAction[] { const actions = rowActions(status); return actions.length <= 3 ? actions : actions.slice(0, 2); }
+function overflowActions(status: Regulation['status']): RowAction[] { const actions = rowActions(status); return actions.length > 3 ? actions.slice(2) : []; }
 const ACTION_LABEL: Record<RowAction, () => string> = {
   detail: () => t('regulations.detail'),
   edit: () => t('regulations.edit'),

@@ -671,7 +671,8 @@ function deptNameById(id: string) {
             <div class="um-row-actions">
               <button type="button" class="um-link" @click="openDetail(record as UserRecord)">{{ t('userManagement.actions.view') }}</button>
               <button v-if="!(record as UserRecord).owner" type="button" class="um-link" @click="openEdit(record as UserRecord)">{{ t('userManagement.actions.edit') }}</button>
-              <a-dropdown trigger="click" position="br" popup-container="body" content-class="row-more-dropdown" arrow-class="row-more-arrow" show-arrow>
+              <button v-if="(record as UserRecord).owner" type="button" class="um-link" @click="openResetPassword(record as UserRecord)">{{ t('userManagement.actions.resetPassword') }}</button>
+              <a-dropdown v-else trigger="click" position="br" popup-container="body" content-class="row-more-dropdown" arrow-class="row-more-arrow" show-arrow>
                 <button type="button" class="um-row-more" :aria-label="t('userManagement.actions.more')">
                   <IconMore :size="16" />
                 </button>

@@ -110,7 +110,7 @@ function resetPassword() { email.password = ''; resetOpen.value = false; nextTic
 /* Stretch this route through the shell; its padding owns the 16px bottom gutter. */
 :global(.product-body:has(.notification-settings)) { align-items: stretch; }
 :global(.product-main:has(> .notification-settings)) { display: flex; flex-direction: column; }
-.notification-settings { flex: 1; padding: var(--mt-ds-space-6); background: var(--app-surface); min-width: 0; }
+.notification-settings { flex: 1; padding: var(--mt-ds-space-4); background: var(--app-surface); min-width: 0; }
 .notification-grid { display: grid; grid-template-columns: repeat(2, minmax(0, var(--mt-ds-form-width))); gap: 0 var(--mt-ds-space-6); margin-top: var(--mt-ds-space-4); }
 .password-field { display: flex; width: 100%; gap: var(--mt-ds-space-2); }
 .password-field > .arco-input-wrapper { flex: 1; min-width: 0; }
