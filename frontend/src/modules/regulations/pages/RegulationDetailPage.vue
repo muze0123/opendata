@@ -59,7 +59,16 @@ function attachmentIconOf(name: string) { return name.toLowerCase().endsWith('.p
       </template>
     </AppDetailHeader>
     <template v-if="record">
-      <section class="detail-block"><div class="block-title"><h2>{{ t('regulations.basic') }}</h2></div><div class="basic-grid"><div v-for="field in fields" :key="field" class="basic-field"><span class="app-detail-label">{{ t(`regulations.${field}`) }}</span><span v-if="field === 'status'"><a-tag :color="STATUS_COLOR[record.status]">{{ t(`regulations.statuses.${record.status}`) }}</a-tag></span><span v-else>{{ ['region','country'].includes(field) ? regulationLabel(t,record[field]) : record[field] || '—' }}</span></div></div>
+      <section class="detail-block"><div class="block-title"><h2>{{ t('regulations.basic') }}</h2></div>
+        <!-- 基本信息：DESIGN.md · Descriptions/详情字段列表——共享 app-detail-list/app-detail-row 结构，
+             标签 .app-detail-label（Text-2、行内 ::after 冒号）与值 .app-detail-value（Text-1）同 baseline，
+             三列栅栏（窄屏降列），行高 22px；状态值用语义色 Tag，枚举用本地化文案 -->
+        <dl class="app-detail-list basic-grid">
+          <div v-for="field in fields" :key="field" class="app-detail-row basic-field">
+            <dt class="app-detail-label">{{ t(`regulations.${field}`) }}</dt>
+            <dd class="app-detail-value"><a-tag v-if="field === 'status'" :color="STATUS_COLOR[record.status]">{{ t(`regulations.statuses.${record.status}`) }}</a-tag><template v-else>{{ ['region','country'].includes(field) ? regulationLabel(t,record[field]) : record[field] || '—' }}</template></dd>
+          </div>
+        </dl>
         <div class="app-detail-row reg-file-row"><span class="app-detail-label">{{ t('regulations.regulationFile') }}</span><span class="app-detail-value">
           <div v-if="record.attachments.length" class="attach-list">
             <div v-for="attachment in record.attachments" :key="attachment.name" class="attach-item">
@@ -72,7 +81,7 @@ function attachmentIconOf(name: string) { return name.toLowerCase().endsWith('.p
           <span v-else>—</span>
         </span></div>
       </section>
-      <section v-if="review" class="detail-block"><h2>{{ t('regulations.review') }}</h2><a-form :model="{ opinion, decision }" layout="vertical"><a-form-item><template #label><span class="app-field-label">{{ t('regulations.decision') }}</span></template><a-radio-group v-model="decision"><a-radio value="approve">{{ t('regulations.approve') }}</a-radio><a-radio value="reject">{{ t('regulations.reject') }}</a-radio></a-radio-group></a-form-item><a-form-item :validate-status="error ? 'error' : undefined" :help="error ? t('regulations.required') : ''"><template #label><span class="app-field-label">{{ t('regulations.opinion') }}</span></template><a-textarea v-model="opinion" :max-length="2000" /></a-form-item></a-form><a-button type="primary" @click="submit">{{ t('regulations.save') }}</a-button></section>
+      <section v-if="review" class="detail-block"><div class="block-title"><h2>{{ t('regulations.review') }}</h2></div><a-form :model="{ opinion, decision }" layout="vertical" class="review-form"><a-form-item><template #label><span class="app-field-label">{{ t('regulations.decision') }}</span></template><a-radio-group v-model="decision"><a-radio value="approve">{{ t('regulations.approve') }}</a-radio><a-radio value="reject">{{ t('regulations.reject') }}</a-radio></a-radio-group></a-form-item><a-form-item :validate-status="error ? 'error' : undefined" :help="error ? t('regulations.required') : ''"><template #label><span class="review-required">*</span><span class="app-field-label">{{ t('regulations.opinion') }}</span></template><a-textarea v-model="opinion" :max-length="2000" show-word-limit :placeholder="t('regulations.placeholderOpinion')" /></a-form-item></a-form><a-button class="review-submit" type="primary" @click="submit">{{ t('regulations.save') }}</a-button></section>
     </template><a-empty v-else :description="t('regulations.empty')" />
     <ConfirmDialog :visible="discard" :title="t('designSystem.unsavedChanges')" @update:visible="discard = $event; if (!$event) resolveExit?.(false)" @confirm="discard = false; resolveExit?.(true)" />
   </div>
@@ -81,10 +90,13 @@ function attachmentIconOf(name: string) { return name.toLowerCase().endsWith('.p
 .detail-page { display:grid; gap:var(--mt-ds-space-3); align-content:start; min-width:0; }
 .detail-block { min-width:0; padding:var(--mt-ds-space-4); background:var(--app-surface); border-radius:var(--mt-ds-control-radius); }
 h2,h3 { margin:0 0 var(--mt-ds-space-3); font-size:var(--mt-ds-font-title); font-weight:var(--mt-ds-weight-title); }
-.block-title { display:flex; align-items:center; gap:var(--mt-ds-space-2); margin:0 0 var(--mt-ds-space-3); }
+.block-title { display:flex; align-items:center; gap:var(--mt-ds-space-2); margin:0 0 var(--mt-ds-space-4); padding-bottom:var(--mt-ds-space-3); border-bottom:1px solid var(--app-divider); }
 .block-title h2 { margin:0; }
-.basic-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--mt-ds-space-4); margin-bottom:var(--mt-ds-space-4); }
-.basic-field { display:flex; gap:var(--mt-ds-space-2); overflow-wrap:anywhere; }
+.basic-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--mt-ds-space-4) var(--mt-ds-space-6); margin:0 0 var(--mt-ds-space-4); }
+/* 详情行：标签与值同 baseline（DESIGN.md · Descriptions 标签值同行）；值可换行，标签不收缩 */
+.basic-field { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--mt-ds-space-2); min-width:0; }
+.basic-field dt { flex:none; }
+.basic-field dd { flex:1; min-width:0; margin:0; }
 /* 「法规文件」字段行：与基本信息字段同构（flex 横排、8px 间距、垂直居中），避免出现
    两列 grid 造成的 5px 标签错位与标签-文件间大片空白；值列可收缩，长文件名正常换行 */
 .reg-file-row { display: flex; align-items: center; gap: var(--mt-ds-space-2); }
@@ -97,5 +109,16 @@ h2,h3 { margin:0 0 var(--mt-ds-space-3); font-size:var(--mt-ds-font-title); font
 /* 标准文件图标（与抽屉一致）：PDF=IconFilePdf，Word=IconFile；统一 Text-3 色，图标形状本身区分类型 */
 .attach-icon { flex: none; color: var(--color-text-3); }
 .attach-name { min-width:0; color:var(--color-text-1); font-size:14px; line-height:22px; overflow-wrap:anywhere; }
+/* 审核区块：详情子页面可填写表单契约（DESIGN.md · 详情子页面填写与清空交互）——
+   字段单元标签在上、控件固定 400px，窄屏 max-width:100% 收缩；label 在控件上方（Form field layout）；
+   审核意见必填（左侧 danger 星号），意见为空时字段级报错；主按钮在表单下方 16px */
+.review-form :deep(.arco-form-item) { margin-bottom: 16px; flex: 0 1 400px; max-width: 100%; }
+.review-form { display: flex; flex-direction: row; flex-wrap: wrap; gap: 16px 16px; }
+.review-form :deep(.arco-form-item:last-child) { margin-bottom: 0; }
+.review-form :deep(.arco-input-wrapper),
+.review-form :deep(.arco-textarea-wrapper),
+.review-form :deep(.arco-select-view) { width: 100%; }
+.review-submit { flex: none; margin-top: 16px; }
+.review-required { color: var(--app-color-danger); margin-right: 4px; }
 @media(max-width:1000px) { .basic-grid { grid-template-columns:1fr; } }
 </style>

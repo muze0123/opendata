@@ -19,7 +19,6 @@ const palette = {
 };
 const groups: { label: string; kinds: NodeKind[] }[] = [
   { label: 'manualGroup', kinds: ['execute', 'review', 'cc'] },
-  { label: 'automaticGroup', kinds: ['lims', 'tara'] },
   { label: 'notificationGroup', kinds: ['email', 'sms'] },
   { label: 'branchGroup', kinds: ['condition', 'parallel'] },
 ];

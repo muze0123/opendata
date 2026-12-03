@@ -72,15 +72,20 @@ function start(e: DragEvent, d: Department) {
 }
 function over(e: DragEvent, d: Department) {
  if (!dragging.value || dragging.value === d.id) return;
- e.preventDefault(); dropId.value = d.id; invalid.value = store.getById(dragging.value)?.parent !== d.parent;
+ e.preventDefault(); dropId.value = d.id; invalid.value = store.subtreeIds(dragging.value).includes(d.id);
  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect(); after.value = e.clientY >= rect.top + rect.height / 2;
 }
 function move(sourceId: string, destination: Department, insertAfter: boolean) {
  const source = store.getById(sourceId); if (!source || source.id === destination.id) return;
- if (!source.parent || source.parent !== destination.parent) { Message.warning(t('departments.siblings')); return; }
- const list = [...store.departments]; list.splice(list.indexOf(source), 1); list.splice(list.findIndex(d => d.id === destination.id) + Number(insertAfter), 0, source);
- if (list.every((d,i) => d.id === store.departments[i]?.id)) return;
- store.departments = list; Message.success(t('departments.sorted'));
+ if (!source.parent || store.subtreeIds(source.id).includes(destination.id)) { Message.warning(t('departments.invalidMove')); return; }
+ const parent = destination.parent === null ? destination.id : destination.parent;
+ const list = [...store.departments]; list.splice(list.findIndex(d => d.id === source.id), 1);
+ const index = destination.parent === null ? list.length : list.findIndex(d => d.id === destination.id) + Number(insertAfter);
+ list.splice(index, 0, { ...source, parent });
+ if (parent === source.parent && list.every((d,i) => d.id === store.departments[i]?.id)) return;
+ store.departments = list;
+ expanded.value = [...new Set([...expanded.value, parent])];
+ Message.success(t('departments.sorted'));
 }
 function drop(e: DragEvent, d: Department) { e.preventDefault(); move(dragging.value,d,after.value); resetDrag(); }
 function keyboard(e: KeyboardEvent, d: Department) {
@@ -92,7 +97,7 @@ function keyboard(e: KeyboardEvent, d: Department) {
 <template>
  <section class="departments-page">
   <div class="toolbar">
-   <a-space><a-button type="primary" @click="open(null)">{{ t('departments.add') }}</a-button><a-button @click="expanded = expanded.length ? [] : store.departments.map(d => d.id)"><template #icon><IconBranch /></template>{{ t('departments.expand') }}</a-button></a-space>
+   <a-space><a-button type="primary" @click="open(null)">{{ t('departments.add') }}</a-button><a-button type="outline" class="expand-all" @click="expanded = expanded.length ? [] : store.departments.map(d => d.id)"><template #icon><IconBranch /></template>{{ t('departments.expand') }}</a-button></a-space>
    <form class="search" role="search" @submit.prevent="query = draft.trim()">
     <a-input-search v-model="draft" allow-clear :aria-label="t('departments.searchPlaceholder')" :placeholder="t('departments.placeholder')" @search="query = draft.trim()" @clear="query = ''" />
    </form>
@@ -134,6 +139,8 @@ tr:hover td { background:var(--color-fill-1); }tr.selected td { background:var(-
 .name :deep(.department-toggle) { color:var(--color-text-3); background:transparent; }
 .name :deep(.department-toggle:hover), .name :deep(.department-toggle:focus-visible) { color:var(--app-accent); background:transparent; }
 .name :deep(.department-toggle:active) { background:transparent; }
-.department-form { width:500px; max-width:100%; }.department-form :deep(.arco-form-item) { margin-bottom:16px; }.department-form :deep(.arco-form-item:last-child) { margin-bottom:0; }.department-form :deep(.arco-form-item-label) { color:var(--color-text-2); font-size:14px; font-weight:400; line-height:22px; }
+.expand-all { background:transparent; border-color:var(--color-border-3); color:var(--color-text-1); }
+.expand-all:hover { background:transparent; border-color:var(--app-accent); color:var(--app-accent); }
+.department-form { width:500px; max-width:100%; margin-inline:auto; }.department-form :deep(.arco-form-item) { margin-bottom:16px; }.department-form :deep(.arco-form-item:last-child) { margin-bottom:0; }.department-form :deep(.arco-form-item-label) { color:var(--color-text-2); font-size:14px; font-weight:400; line-height:22px; }
 @media(max-width:900px) { .search { width:100%; } }
 </style>

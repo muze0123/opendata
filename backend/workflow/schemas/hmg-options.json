@@ -1,0 +1,243 @@
+{
+  "regions": [
+    {
+      "value": "asia",
+      "label": "亚洲",
+      "labelEn": "Asia"
+    },
+    {
+      "value": "europe",
+      "label": "欧洲",
+      "labelEn": "Europe"
+    },
+    {
+      "value": "northAmerica",
+      "label": "北美洲",
+      "labelEn": "North America"
+    },
+    {
+      "value": "southAmerica",
+      "label": "南美洲",
+      "labelEn": "South America"
+    },
+    {
+      "value": "africa",
+      "label": "非洲",
+      "labelEn": "Africa"
+    },
+    {
+      "value": "oceania",
+      "label": "大洋洲",
+      "labelEn": "Oceania"
+    }
+  ],
+  "countries": [
+    {
+      "value": "china",
+      "label": "中国",
+      "labelEn": "China"
+    },
+    {
+      "value": "japan",
+      "label": "日本",
+      "labelEn": "Japan"
+    },
+    {
+      "value": "korea",
+      "label": "韩国",
+      "labelEn": "South Korea"
+    },
+    {
+      "value": "india",
+      "label": "印度",
+      "labelEn": "India"
+    },
+    {
+      "value": "singapore",
+      "label": "新加坡",
+      "labelEn": "Singapore"
+    },
+    {
+      "value": "thailand",
+      "label": "泰国",
+      "labelEn": "Thailand"
+    },
+    {
+      "value": "malaysia",
+      "label": "马来西亚",
+      "labelEn": "Malaysia"
+    },
+    {
+      "value": "indonesia",
+      "label": "印度尼西亚",
+      "labelEn": "Indonesia"
+    },
+    {
+      "value": "vietnam",
+      "label": "越南",
+      "labelEn": "Vietnam"
+    },
+    {
+      "value": "philippines",
+      "label": "菲律宾",
+      "labelEn": "Philippines"
+    },
+    {
+      "value": "saudiArabia",
+      "label": "沙特阿拉伯",
+      "labelEn": "Saudi Arabia"
+    },
+    {
+      "value": "unitedArabEmirates",
+      "label": "阿联酋",
+      "labelEn": "United Arab Emirates"
+    },
+    {
+      "value": "turkey",
+      "label": "土耳其",
+      "labelEn": "Türkiye"
+    },
+    {
+      "value": "germany",
+      "label": "德国",
+      "labelEn": "Germany"
+    },
+    {
+      "value": "eu",
+      "label": "欧盟",
+      "labelEn": "European Union"
+    },
+    {
+      "value": "france",
+      "label": "法国",
+      "labelEn": "France"
+    },
+    {
+      "value": "uk",
+      "label": "英国",
+      "labelEn": "United Kingdom"
+    },
+    {
+      "value": "italy",
+      "label": "意大利",
+      "labelEn": "Italy"
+    },
+    {
+      "value": "spain",
+      "label": "西班牙",
+      "labelEn": "Spain"
+    },
+    {
+      "value": "netherlands",
+      "label": "荷兰",
+      "labelEn": "Netherlands"
+    },
+    {
+      "value": "sweden",
+      "label": "瑞典",
+      "labelEn": "Sweden"
+    },
+    {
+      "value": "switzerland",
+      "label": "瑞士",
+      "labelEn": "Switzerland"
+    },
+    {
+      "value": "poland",
+      "label": "波兰",
+      "labelEn": "Poland"
+    },
+    {
+      "value": "belgium",
+      "label": "比利时",
+      "labelEn": "Belgium"
+    },
+    {
+      "value": "austria",
+      "label": "奥地利",
+      "labelEn": "Austria"
+    },
+    {
+      "value": "usa",
+      "label": "美国",
+      "labelEn": "United States"
+    },
+    {
+      "value": "canada",
+      "label": "加拿大",
+      "labelEn": "Canada"
+    },
+    {
+      "value": "mexico",
+      "label": "墨西哥",
+      "labelEn": "Mexico"
+    },
+    {
+      "value": "brazil",
+      "label": "巴西",
+      "labelEn": "Brazil"
+    },
+    {
+      "value": "argentina",
+      "label": "阿根廷",
+      "labelEn": "Argentina"
+    },
+    {
+      "value": "chile",
+      "label": "智利",
+      "labelEn": "Chile"
+    },
+    {
+      "value": "colombia",
+      "label": "哥伦比亚",
+      "labelEn": "Colombia"
+    },
+    {
+      "value": "egypt",
+      "label": "埃及",
+      "labelEn": "Egypt"
+    },
+    {
+      "value": "southAfrica",
+      "label": "南非",
+      "labelEn": "South Africa"
+    },
+    {
+      "value": "nigeria",
+      "label": "尼日利亚",
+      "labelEn": "Nigeria"
+    },
+    {
+      "value": "kenya",
+      "label": "肯尼亚",
+      "labelEn": "Kenya"
+    },
+    {
+      "value": "morocco",
+      "label": "摩洛哥",
+      "labelEn": "Morocco"
+    },
+    {
+      "value": "australia",
+      "label": "澳大利亚",
+      "labelEn": "Australia"
+    },
+    {
+      "value": "newZealand",
+      "label": "新西兰",
+      "labelEn": "New Zealand"
+    }
+  ],
+  "vehicleTypes": [
+    {
+      "value": "car",
+      "label": "乘用车",
+      "labelEn": "Passenger vehicle"
+    },
+    {
+      "value": "truck",
+      "label": "商用车",
+      "labelEn": "Commercial vehicle"
+    }
+  ]
+}

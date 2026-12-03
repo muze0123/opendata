@@ -90,6 +90,7 @@ test("HTTP persistence, optimistic locking, transactional business hooks", async
     const d = (
       await call("definitions", "POST", {
         name: "Version test",
+        platformCode: "opendata", formCode: "regulation",
         type: "normal",
         description: "",
       })

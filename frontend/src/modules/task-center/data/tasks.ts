@@ -1,5 +1,6 @@
 import { reactive, watch } from 'vue';
-import { TASK_ORCHESTRATIONS } from './orchestrations';
+import { api } from '../../workflow/api';
+import type { Definition } from '../../workflow/data/model';
 
 export type TaskStatus = 'pending' | 'in-progress' | 'completed' | 'rejected' | 'recalled' | 'cancelled';
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
@@ -67,8 +68,11 @@ export interface TaskRecord {
   handlingOpinion: string;
   handlingAttachments?: TaskAttachment[];
   copiedRoles?: string[];
-  /** 新建任务抽屉所选的编排 ID（1:1 复刻自评项目）；复制预填与详情回溯用 */
+  /** 创建时由服务端自动绑定的流程 ID；已有任务保留原版本快照。 */
   orchestrationId?: string;
+  workflowSnapshot?: Definition;
+  workflowInstanceId?: string;
+  approvalResult?: 'approved' | 'pending';
 }
 
 export const currentTaskUser = '张三';
@@ -129,7 +133,7 @@ const seedTasks: TaskRecord[] = [
   },
 ];
 
-// 覆盖终态、内部办理和分页场景，记录保留各自动作语义。
+// 覆盖终态、内部处理和分页场景，记录保留各自动作语义。
 const mockStatuses: TaskStatus[] = ['pending', 'in-progress', 'completed', 'recalled', 'cancelled'];
 const scenarioTasks = mockStatuses.map((status, index): TaskRecord => ({
   ...seedTasks[0]!,
@@ -171,7 +175,7 @@ function restoreTasks(): TaskRecord[] {
 export const taskRecords = reactive<TaskRecord[]>(restoreTasks());
 watch(taskRecords, records => {
   try { sessionStorage.setItem(TASK_SESSION_KEY, JSON.stringify(records)); }
-  catch { /* 存储不可用时，当前页面仍可继续办理。 */ }
+  catch { /* 存储不可用时，当前页面仍可继续处理。 */ }
 }, { deep: true, flush: 'sync' });
 
 
@@ -206,35 +210,46 @@ export interface CreateTaskDrawerInput {
   taskDescription?: string;
   priority: TaskPriority;
   deadline?: string;
-  orchestrationId: string;
   attachments?: { name: string; size: number }[];
+  requestId?: string;
 }
 
 /**
- * 新建任务抽屉的创建入口：按所选编排生成流程节点，任务状态为「待处理」并置顶写入列表。
- * 任务名称唯一性等校验由抽屉组件负责，这里只负责落库到本地 mock 数据源。
+ * 创建时由服务端自动匹配唯一生效流程；无流程直接完成，有流程固定实例快照。
+ * 展示记录沿用任务中心当前本地存储；流程实例与提交回执由流程服务持久化。
  */
-export function createTaskFromDrawer(input: CreateTaskDrawerInput): TaskRecord {
-  const orchestration = TASK_ORCHESTRATIONS.find((item) => item.id === input.orchestrationId);
-  const flow: TaskFlowNode[] = orchestration
-    ? orchestration.nodes.map((node, index) => ({
-      id: `${node.kind}-${index}`, type: node.kind, title: node.label, assignee: node.detail,
-      status: index === 0 ? 'completed' : index === 1 ? 'current' : 'pending',
-    }))
-    : makeFlow('pending', [memberOptions[1] ?? '李四']);
+export async function createTaskFromDrawer(input: CreateTaskDrawerInput): Promise<TaskRecord> {
+  // 服务端在同一事务内决定免审批或启动唯一流程；读取失败不能视为免审批。
+  type StartedInstance = { id: string; definition: Definition; status: string; tasks: { id: string; node: Definition['nodes'][number]; assignees: string[]; status: string }[] };
+  const submission = await api<{ status: string; approvalResult: 'approved' | 'pending'; approvalRequired: boolean; instance?: StartedInstance }>('submissions', 'POST', {
+    requestId: input.requestId ?? crypto.randomUUID(), platformCode: 'opendata', formCode: 'task-center',
+    context: { formData: { name: input.taskName, priority: input.priority, description: input.taskDescription ?? '', deadline: input.deadline ?? '', creator: currentTaskUser, status: 'pending' } },
+  });
+  const instance = submission.instance;
+  const snapshot = instance?.definition;
+  const completed = submission.status === 'completed';
+  const flow: TaskFlowNode[] = instance ? [
+    { id: 'start', type: 'submit', title: '提交', assignee: currentTaskUser, status: 'completed' },
+    ...instance.tasks.map((item): TaskFlowNode => ({
+      id: item.node.id, type: item.node.kind === 'review' ? 'review' : 'submit',
+      title: item.node.name || item.node.kind, assignee: item.assignees.join('、'),
+      status: item.status === 'completed' ? 'completed' : 'current',
+    })),
+    { id: 'end', type: 'end', title: '结束', assignee: '', status: completed ? 'completed' : 'pending' },
+  ] : [];
   const timestamp = nowText();
   const record: TaskRecord = {
     id: `TSK-${String(Math.max(0, ...taskRecords.map(task => Number(task.id.replace(/^TSK-/, '')) || 0)) + 1).padStart(4, '0')}`,
     name: input.taskName,
     description: input.taskDescription ?? '',
-    status: 'pending',
+    status: completed ? 'completed' : 'pending',
     priority: input.priority,
     createdAt: timestamp,
     updatedAt: timestamp,
     deadline: input.deadline || '',
     sourceApp: 'tianshu', targetApp: 'tianshu', project: 'aionY', vehicle: 'AION Y',
     creator: currentTaskUser,
-    assignees: [memberOptions[1] ?? '李四'],
+    assignees: instance?.tasks.filter(item => item.status !== 'completed').flatMap(item => item.assignees) ?? [],
     copiedUsers: [],
     attachments: (input.attachments ?? []).map((item, index) => ({
       id: `att-${Date.now()}-${index}`, name: item.name, size: item.size, type: '',
@@ -243,8 +258,12 @@ export function createTaskFromDrawer(input: CreateTaskDrawerInput): TaskRecord {
     records: [{ id: `r-${Date.now()}`, action: 'submit', operator: currentTaskUser, detail: '创建任务并提交', time: timestamp }],
     content: '',
     handlingOpinion: '',
-    orchestrationId: input.orchestrationId,
+    orchestrationId: snapshot?.id,
+    workflowSnapshot: snapshot,
+    approvalResult: submission.approvalResult,
+    workflowInstanceId: instance?.id,
   };
+  if (completed) record.records.push({ id: `r-${Date.now()}-approved`, action: 'approve', operator: currentTaskUser, detail: submission.approvalRequired ? '流程已完成' : '无需审批，自动通过', time: timestamp });
   taskRecords.unshift(record);
   return record;
 }

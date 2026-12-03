@@ -1,3 +1,5 @@
+import { formFields as registeredFormFields } from './registry.mjs';
+import { FIELD_OPERATORS } from './form-fields.mjs';
 import { randomUUID } from "node:crypto";
 export const NODE_CODES = [
   "execute",
@@ -34,7 +36,14 @@ export class DomainError extends Error {
 const fail = (code) => {
   throw new DomainError(code);
 };
-export function validateTree(tree, type, depth = 1) {
+export function validFormValue(field, value) {
+  if (field.type === 'number') return typeof value === 'number' && Number.isFinite(value) && (field.precision !== 0 || Number.isInteger(value)) && (field.min === undefined || value >= field.min) && (field.max === undefined || value <= field.max);
+  if (field.type === 'boolean') return typeof value === 'boolean';
+  if (field.type === 'enum') return typeof value === 'string' && field.options.some(option => option.value === value);
+  if (field.type === 'date') return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+  return typeof value === 'string' && (!field.maxLength || [...value].length <= field.maxLength);
+}
+export function validateTree(tree, type, depth = 1, fields = []) {
   if (
     !tree ||
     depth > 3 ||
@@ -45,7 +54,15 @@ export function validateTree(tree, type, depth = 1) {
     fail("conditions");
   for (const c of tree.children) {
     if (c.logic) {
-      validateTree(c, type, depth + 1);
+      validateTree(c, type, depth + 1, fields);
+      continue;
+    }
+    if (typeof c.field === 'string' && c.field.startsWith('form.')) {
+      const field = fields.find(item => `form.${item.code}` === c.field);
+      if (!field || !FIELD_OPERATORS[field.type]?.includes(c.operator)) fail('conditions');
+      if (['empty', 'notEmpty'].includes(c.operator)) continue;
+      const values = ['in', 'notIn'].includes(c.operator) ? c.value : [c.value];
+      if (!Array.isArray(values) || !values.length || values.some(value => !validFormValue(field, value) || value === '')) fail('conditions');
       continue;
     }
     if (
@@ -81,7 +98,7 @@ export function validateTree(tree, type, depth = 1) {
 export function evaluate(tree, context) {
   const results = tree.children.map((c) => {
     if (c.logic) return evaluate(c, context);
-    const actual = context[c.field],
+    const actual = c.field.startsWith('form.') ? context.formData?.[c.field.slice(5)] : context[c.field],
       missing = actual === null || actual === undefined || actual === "";
     if (c.operator === "empty") return missing;
     if (missing) return false;
@@ -96,6 +113,10 @@ export function evaluate(tree, context) {
         return c.value.includes(actual);
       case "notIn":
         return !c.value.includes(actual);
+      case "contains":
+        return typeof actual === 'string' && actual.includes(c.value);
+      case "notContains":
+        return typeof actual === 'string' && !actual.includes(c.value);
       case "gt":
         return actual > c.value;
       case "gte":
@@ -123,7 +144,7 @@ export function validateAttachments(attachments = []) {
 export function validateDefinition(def, complete = true) {
   if (
     !def.name?.trim() ||
-    [...def.name.trim()].length > 20 ||
+    [...def.name.trim()].length > 50 ||
     !["normal", "project"].includes(def.type) ||
     typeof def.description !== "string" ||
     [...def.description].length > 500
@@ -163,7 +184,7 @@ export function validateDefinition(def, complete = true) {
         )
           fail("priority");
         const outs = n.branches.map((b) => {
-          if (complete && !b.fallback) validateTree(b.condition, def.type);
+          if (complete && !b.fallback) validateTree(b.condition, def.type, 1, def.formFields ?? registeredFormFields(def));
           return walk(b.nodes, executed, depth + 1);
         });
         executed = outs.every(Boolean);
@@ -235,9 +256,26 @@ function event(instance, code, nodeId, actor) {
     at: new Date().toISOString(),
   });
 }
+export function normalizeFormContext(fields, context = {}) {
+  if (!context || typeof context !== 'object' || Array.isArray(context)) fail('formData');
+  context = structuredClone(context);
+  if (context.formData !== undefined && (!context.formData || typeof context.formData !== 'object' || Array.isArray(context.formData))) fail('formData');
+  const formData = {};
+  for (const field of fields) {
+    let value = context.formData?.[field.code];
+    if (value === undefined) value = field.code.split('.').reduce((item, key) => item && Object.hasOwn(item, key) ? item[key] : undefined, context.formData);
+    if (value !== undefined && value !== null && value !== '') {
+      if (!validFormValue(field, value)) fail('formData');
+      formData[field.code] = value;
+    }
+  }
+  context.formData = formData;
+  return context;
+}
 export function start(def, context, actor) {
   validateDefinition(def);
   if (!def.enabled) fail("disabled");
+  context = normalizeFormContext(def.formFields ?? registeredFormFields(def), context);
   const instance = {
     id: randomUUID(),
     definitionId: def.id,

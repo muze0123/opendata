@@ -53,7 +53,7 @@ async function confirm() {
 
 <template>
   <a-modal v-if="needsReason" :visible="visible" :title="title" :width="'var(--mt-ds-confirm-width)'" :modal-style="{ maxWidth: 'calc(100vw - var(--mt-ds-space-5) * 2)' }"
-    class="business-action-modal" :closable="!busy" :mask-closable="!busy" :esc-to-close="!busy" @cancel="close">
+    class="business-action-modal" modal-class="app-secondary-confirmation" :closable="!busy" :mask-closable="!busy" :esc-to-close="!busy" @cancel="close">
     <AppFormLayout>
       <a-form ref="form" :model="model" layout="vertical" scroll-to-first-error>
         <a-form-item field="reason" :rules="rules" required>

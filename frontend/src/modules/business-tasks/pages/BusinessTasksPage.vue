@@ -125,6 +125,7 @@ onBeforeUnmount(() => { active++; request?.abort(); });
 .business-task-panel { min-width: 0; padding: var(--mt-ds-space-4); background: var(--mt-ds-surface); border-radius: var(--mt-ds-control-radius); }
 .business-task-table :deep(.arco-table-th), .business-task-table :deep(.arco-table-td), .business-task-table a { font-weight: var(--mt-ds-weight-body); }
 .business-task-table a { color: var(--mt-ds-primary); text-decoration: none; }
-.business-task-table a:hover { text-decoration: underline; }
+/* hover 不加下划线（DESIGN.md · Enterprise list presentation，2026-12-03 用户裁决） */
+.business-task-table a:hover { text-decoration: none; }
 @media (max-width: 600px) { .business-task-filter { width: 100%; grid-template-columns: max-content minmax(0, 1fr); } }
 </style>

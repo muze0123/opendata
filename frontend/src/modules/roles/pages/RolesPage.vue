@@ -7,9 +7,11 @@ import { IconPlus, IconSearch, IconRefresh, IconLeft, IconRight } from '@arco-de
 import { freezeEdgeColumns } from '../../../shared/tableColumns';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import AppDetailHeader from '../../../design/components/AppDetailHeader.vue';
+import AppDetailList from '../../../design/components/AppDetailList.vue';
+import AppFormLayout from '../../../design/components/AppFormLayout.vue';
 import { roles } from '../../user-management/data/users';
 import { enabledApps, useRoleStore } from '../data/roles';
-import { actionLabel, moduleLabel } from '../labels';
+import { actionLabel, moduleLabel, appLabel, pageLabel } from '../labels';
 const { t } = useI18n();
 const route = useRoute(); const router = useRouter(); const store = useRoleStore();
 const base = '/settings/roles';
@@ -19,12 +21,12 @@ const editing = computed(() => route.name === 'role-edit');
 const current = computed(() => roles.find(role => role.id === route.params.id));
 const missing = computed(() => !isList.value && route.name !== 'role-new' && !current.value);
 const form = reactive({ name: '', description: '', permissions: [] as string[] });
-const baseline = ref(''); const submitted = ref(false); const saving = ref(false); const app = ref('tianshu');
+const baseline = ref(''); const submitted = ref(false); const saving = ref(false); const app = ref(enabledApps[0]?.id ?? '');
 const dirty = computed(() => !isList.value && !readOnly.value && JSON.stringify(form) !== baseline.value);
 watch(() => route.fullPath, () => {
   const config = store.configs.find(item => item.id === current.value?.id);
   Object.assign(form, { name: current.value?.name ?? '', description: config?.description ?? '', permissions: [...(config?.permissions ?? [])] });
-  baseline.value = JSON.stringify(form); submitted.value = false; app.value = 'tianshu';
+  baseline.value = JSON.stringify(form); submitted.value = false; app.value = enabledApps[0]?.id ?? '';
 }, { immediate: true });
 const discard = ref(false); let pendingExit: ((value: boolean) => void) | undefined;
 function guard() { if (!dirty.value) return true; discard.value = true; return new Promise<boolean>(resolve => { pendingExit = resolve; }); }
@@ -103,15 +105,15 @@ const title = computed(() => readOnly.value ? t('roleManagement.detail') : editi
       </AppDetailHeader>
       <a-result v-if="missing || (editing && current?.id === 'r0')" status="404" :title="t('roleManagement.unavailable')" />
       <template v-else>
-        <section class="role-panel"><h2>{{ t('roleManagement.basic') }}</h2>
-          <a-descriptions v-if="readOnly" :column="1" :colon="false" class="role-details"><a-descriptions-item><template #label><span class="app-detail-label">{{ t('roleManagement.name') }}</span></template>{{ form.name }}</a-descriptions-item><a-descriptions-item><template #label><span class="app-detail-label">{{ t('roleManagement.description') }}</span></template>{{ form.description || '—' }}</a-descriptions-item></a-descriptions>
+        <section class="role-panel"><header class="block-header"><h2>{{ t('roleManagement.basic') }}</h2></header>
+          <AppDetailList v-if="readOnly" class="role-details" :fields="[{ key: 'name', label: t('roleManagement.name'), value: form.name }, { key: 'description', label: t('roleManagement.description'), value: form.description || '—' }]" />
           <a-form v-else :model="form" layout="vertical" class="role-form">
-            <a-form-item field="name" :validate-status="submitted && nameError ? 'error' : undefined" :help="submitted ? nameError : ''"><template #label><span class="app-field-label"><span v-if="!editing" class="required">*</span>{{ t('roleManagement.name') }}</span></template><span v-if="editing">{{ form.name }}</span><a-input v-else ref="nameInput" v-model="form.name" :max-length="20" show-word-limit :placeholder="t('roleManagement.placeholder')" /></a-form-item>
-            <a-form-item field="description"><template #label><span class="app-field-label">{{ t('roleManagement.description') }}</span></template><a-textarea v-model="form.description" :max-length="500" show-word-limit :placeholder="t('roleManagement.placeholder')" /></a-form-item>
+            <a-form-item field="name" :validate-status="submitted && nameError ? 'error' : undefined" :help="submitted ? nameError : ''"><template #label><span class="app-field-label"><span v-if="!editing" class="required">*</span>{{ t('roleManagement.name') }}</span></template><span v-if="editing" class="role-name-static">{{ form.name }}</span><a-input v-else ref="nameInput" v-model="form.name" :max-length="20" show-word-limit allow-clear :placeholder="t('roleManagement.namePlaceholder')" /></a-form-item>
+            <a-form-item field="description"><template #label><span class="app-field-label">{{ t('roleManagement.description') }}</span></template><a-textarea v-model="form.description" :max-length="500" show-word-limit allow-clear :placeholder="t('roleManagement.descriptionPlaceholder')" /></a-form-item>
           </a-form>
         </section>
-        <section ref="permissionRegion" tabindex="-1" class="role-panel"><h2>{{ t('roleManagement.permissions') }}</h2><p v-if="submitted && !form.permissions.length" class="error" role="alert">{{ t('roleManagement.permissionRequired') }}</p>
-          <a-tabs v-model:active-key="app"><a-tab-pane v-for="application in enabledApps" :key="application.id" :title="application.name"><div class="matrix-scroll"><table class="permission-matrix"><thead><tr><th>{{ t('roleManagement.level1') }}</th><th>{{ t('roleManagement.level2') }}</th><th>{{ t('roleManagement.level3') }}</th></tr></thead><tbody><tr v-for="(row, index) in application.rows" :key="row.id"><td v-if="index === 0 || application.rows[index-1].group !== row.group" :rowspan="application.rows.filter(item => item.group === row.group).length">{{ moduleLabel(t, row.group) }}</td><td><a-checkbox :model-value="checked(ids(application.id,row.id,row.actions))" :indeterminate="partial(ids(application.id,row.id,row.actions))" :disabled="readOnly" @change="toggle(ids(application.id,row.id,row.actions), $event)">{{ moduleLabel(t,row.page) }}</a-checkbox></td><td><div class="permission-actions"><a-checkbox v-for="action in row.actions" :key="action" :model-value="form.permissions.includes(`${application.id}.${row.id}.${action}`)" :disabled="readOnly" @change="toggle([`${application.id}.${row.id}.${action}`], $event)">{{ actionLabel(t,action) }}</a-checkbox></div></td></tr></tbody></table></div></a-tab-pane></a-tabs>
+        <section ref="permissionRegion" tabindex="-1" class="role-panel"><header class="block-header"><h2>{{ t('roleManagement.permissions') }}</h2></header><p v-if="submitted && !form.permissions.length" class="error" role="alert">{{ t('roleManagement.permissionRequired') }}</p>
+          <a-tabs v-model:active-key="app"><a-tab-pane v-for="application in enabledApps" :key="application.id" :title="appLabel(t, application.id)"><div class="matrix-scroll"><table class="permission-matrix"><thead><tr><th>{{ t('roleManagement.level1') }}</th><th>{{ t('roleManagement.level2') }}</th><th>{{ t('roleManagement.level3') }}</th></tr></thead><tbody><tr v-for="(row, index) in application.rows" :key="row.id"><td v-if="index === 0 || application.rows[index-1].group !== row.group" :rowspan="application.rows.filter(item => item.group === row.group).length">{{ moduleLabel(t, row.group) }}</td><td><a-checkbox :model-value="checked(ids(application.id,row.id,row.actions))" :indeterminate="partial(ids(application.id,row.id,row.actions))" :disabled="readOnly" @change="toggle(ids(application.id,row.id,row.actions), $event)">{{ pageLabel(t, row.page) }}</a-checkbox></td><td><div class="permission-actions"><a-checkbox v-for="action in row.actions" :key="action" :model-value="form.permissions.includes(`${application.id}.${row.id}.${action}`)" :disabled="readOnly" @change="toggle([`${application.id}.${row.id}.${action}`], $event)">{{ actionLabel(t,action) }}</a-checkbox></div></td></tr></tbody></table></div></a-tab-pane></a-tabs>
         </section>
       </template>
 
@@ -146,7 +148,10 @@ const title = computed(() => readOnly.value ? t('roleManagement.detail') : editi
 .filter-field :deep(.app-filter-control) { width:var(--mt-ds-filter-width); max-width:100%; }
 
 .role-detail-header { width:100%; box-sizing:border-box; align-self:stretch; }
-h2 { font-size:16px; font-weight:600; line-height:24px; margin:0 0 12px; padding:8px 0; color:var(--color-text-1); }
+h2 { font-size:var(--mt-ds-font-title); font-weight:var(--mt-ds-weight-title); line-height:var(--mt-ds-line-title); margin:0; color:var(--color-text-1); }
+/* 区块头（2026-12-03 用户裁决）：标题下方 1px 分隔线，与证书详情 block-header 同契约
+   —— padding-bottom 12px / margin-bottom 16px / border-bottom --app-divider。 */
+.block-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--mt-ds-space-3); margin:0 0 var(--mt-ds-space-4); padding-bottom:var(--mt-ds-space-3); border-bottom:1px solid var(--app-divider); }
 .role-toolbar { margin-bottom:16px; }
 .role-panel { width:100%; box-sizing:border-box; min-width:0; border-radius:2px; }
 
@@ -154,11 +159,13 @@ h2 { font-size:16px; font-weight:600; line-height:24px; margin:0 0 12px; padding
 .pagination-total { margin-right:8px; }
 .pagination-pages { display:flex; align-items:center; gap:8px; margin-right:8px; }
 .role-details :deep(.arco-descriptions-item-value) { overflow-wrap:anywhere; white-space:pre-wrap; }
+.role-details { margin: 0; }
 .role-filters .app-field-label { font-size:var(--mt-ds-font-caption); font-weight:var(--mt-ds-weight-body); line-height:var(--mt-ds-line-caption); text-align:left; padding:0; white-space:nowrap; }
 /* DESIGN.md · Data-list text weight：表头与单元格内所有文字统一 400 */
 .roles-page :deep(.arco-table-th) { background:var(--app-table-header); text-align:left; font-weight:var(--mt-ds-weight-body); }
 .roles-page :deep(.arco-table-td) { border-bottom:1px solid var(--app-divider); font-weight:var(--mt-ds-weight-body); }
-.role-form { width:500px; max-width:100%; }
+.role-form { width: var(--mt-ds-form-width); max-width: 100%; }
+.role-name-static { color: var(--color-text-1); line-height: 32px; overflow-wrap: anywhere; }
 .required, .error { color:var(--app-color-danger); }.required { margin-right:4px; }
 .row-actions { gap:var(--mt-ds-space-3); flex-wrap:nowrap; }
 .row-actions :deep(.arco-link) { font-weight:var(--mt-ds-weight-body); }

@@ -1,5 +1,7 @@
 import { useI18n } from 'vue-i18n';
-import type { AuditActionType, AuditModuleKey, AuditRole, AuditResult } from './data/audit';
+import type {
+  AuditActionType, AuditChangeFieldKey, AuditModuleKey, AuditPlatformKey, AuditRole, AuditResult,
+} from './data/audit';
 
 /**
  * 审计模块的枚举渲染。
@@ -34,8 +36,14 @@ export function useAuditLabels() {
     return te(key) ? t(key) : code;
   }
 
+  /** 操作模块：直接取系统功能模块名（用户管理 / 角色管理 / 零部件…） */
   function moduleLabel(code: AuditModuleKey): string {
     const key = `audit.modules.${code}`;
+    return te(key) ? t(key) : code;
+  }
+
+  function platformLabel(code: AuditPlatformKey): string {
+    const key = `audit.platforms.${code}`;
     return te(key) ? t(key) : code;
   }
 
@@ -49,5 +57,11 @@ export function useAuditLabels() {
     return te(key) ? t(key) : code;
   }
 
-  return { actionLabel, moduleLabel, roleLabel, resultLabel };
+  /** 变更字段：取业务表单的真实字段名（姓名 / 手机号 / 证书状态…） */
+  function changeFieldLabel(code: AuditChangeFieldKey): string {
+    const key = `audit.changeFields.${code}`;
+    return te(key) ? t(key) : code;
+  }
+
+  return { actionLabel, moduleLabel, platformLabel, roleLabel, resultLabel, changeFieldLabel };
 }

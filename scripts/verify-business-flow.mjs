@@ -44,30 +44,32 @@ try {
  await page.getByRole('textbox',{name:'关键词',exact:true}).fill('no-match');await button('查询').click();await visible(page.getByText('暂无匹配的业务任务',{exact:true}));await button('重置').click();await visible(page.getByText('共 16 条任务',{exact:true}));
  // Inspect a real task and simulate a committed response lost on the network.
  const task=tasks[0], path=`/tasks/${task.id}/actions`;
- await page.goto(`${url}/tasks/business/${task.id}`);await visible(button('开始办理'));await button('开始办理').click();
+ await page.goto(`${url}/tasks/business/${task.id}`);await visible(button('开始处理'));await button('开始处理').click();
  const keys=[];let drop=true;
  await page.route(`**${path}`,async route=>{if(route.request().method()!=='POST')return route.continue();keys.push(route.request().headers()['idempotency-key']);if(drop){drop=false;await route.fetch();await route.abort('failed');}else await route.continue();});
- await page.locator('[role="dialog"]').getByRole('button',{name:'开始办理',exact:true}).click();await visible(page.getByText('连接失败，请检查网络后重试',{exact:true}));
- await page.locator('[role="dialog"]').getByRole('button',{name:'开始办理',exact:true}).click();await visible(button('完成任务'));assert.equal(keys.length,2);assert.equal(keys[0],keys[1]);assert.equal((await api(path)).length,2);check('lost response retries reuse idempotency key without duplicate action');
- await button('退回').click();const dialog=page.locator('.business-action-modal');await dialog.getByRole('button',{name:'退回',exact:true}).click();await visible(page.getByText('请填写办理原因',{exact:true}));await dialog.getByRole('textbox',{name:'办理原因'}).fill('补充任务材料');await dialog.getByRole('button',{name:'退回',exact:true}).click();await visible(button('开始办理'));assert.equal((await api(`/tasks/${task.id}`)).returnCount,1);check('required reason and return transition persisted');
- await api(path,{action:'start',expectedVersion:2,reason:''});await button('开始办理').click();await page.locator('[role="dialog"]').getByRole('button',{name:'开始办理',exact:true}).click();await visible(button('完成任务'));assert.equal((await api(`/tasks/${task.id}`)).version,3);check('concurrent version conflict refreshes current state');
+ await page.locator('[role="dialog"]').getByRole('button',{name:'开始处理',exact:true}).click();await visible(page.getByText('连接失败，请检查网络后重试',{exact:true}));
+ await page.locator('[role="dialog"]').getByRole('button',{name:'开始处理',exact:true}).click();await visible(button('完成任务'));assert.equal(keys.length,2);assert.equal(keys[0],keys[1]);assert.equal((await api(path)).length,2);check('lost response retries reuse idempotency key without duplicate action');
+ await button('退回').click();const dialog=page.locator('.business-action-modal');await dialog.getByRole('button',{name:'退回',exact:true}).click();await visible(page.getByText('请填写处理原因',{exact:true}));await dialog.getByRole('textbox',{name:'处理原因'}).fill('补充任务材料');await dialog.getByRole('button',{name:'退回',exact:true}).click();await visible(button('开始处理'));assert.equal((await api(`/tasks/${task.id}`)).returnCount,1);check('required reason and return transition persisted');
+ await api(path,{action:'start',expectedVersion:2,reason:''});await button('开始处理').click();await page.locator('[role="dialog"]').getByRole('button',{name:'开始处理',exact:true}).click();await visible(button('完成任务'));assert.equal((await api(`/tasks/${task.id}`)).version,3);check('concurrent version conflict refreshes current state');
  await button('完成任务').click();await page.locator('[role="dialog"]').getByRole('button',{name:'完成任务',exact:true}).click();await page.locator('[role="dialog"]').waitFor({state:'hidden'});await page.reload();await visible(page.getByText('已完成',{exact:true}));assert.equal((await api(path)).length,5);check('complete and reload preserve terminal state and audit history');
  await page.goto(`${url}/tasks/business?status=completed`);await visible(page.getByText('共 1 条任务',{exact:true}));check('status filter uses persisted server state');
- await page.goto(`${url}/tasks/business/${tasks[15].id}`);await visible(page.getByText('基本信息',{exact:true}));assert.equal(await button('开始办理').count(),0);check('assignee-specific actions');
+ await page.goto(`${url}/tasks/business/${tasks[15].id}`);await visible(page.getByText('基本信息',{exact:true}));assert.equal(await button('开始处理').count(),0);check('assignee-specific actions');
  await page.route('**/api/opendata/v1/tasks?*',r=>r.abort('failed'));await page.goto(`${url}/tasks/business`);await visible(button('重试'));await page.unroute('**/api/opendata/v1/tasks?*');await button('重试').click();await visible(page.getByText('共 16 条任务',{exact:true}));check('list failure and recovery');
  await page.goto(`${url}/tasks/business/${randomUUID()}`);await visible(button('重试'));check('unknown task recovery state');
  // Use the product's live locale and theme controls, then inspect both routes at narrow widths.
  await page.goto(`${url}/tasks/business`);await loaded();
  for(const locale of ['zh','en']){
   await page.goto(`${url}/tasks/business`);await loaded();
-  if(locale==='en'){await button('语言').click();await page.locator('.arco-dropdown-option').filter({hasText:'English'}).click();await visible(button('Search'));}
+  if(locale==='en'){await button('切换语言').click();await page.locator('.arco-dropdown-option').filter({hasText:'English'}).click();await visible(button('Search'));}
   for(const theme of ['light','dark']){
-   if(theme==='dark'){await button(locale==='zh'?'主题':'Theme').click();await page.locator('.arco-dropdown-option').filter({hasText:locale==='zh'?'深色':'Dark'}).click();}
-   else if(locale==='en'){await button('Theme').click();await page.locator('.arco-dropdown-option').filter({hasText:'Light'}).click();}
+   if(theme==='dark'){await button(locale==='zh'?'切换主题':'Switch theme').click();await page.locator('.arco-dropdown-option').filter({hasText:locale==='zh'?'深色':'Dark'}).click();}
+   else if(locale==='en'){await button('Switch theme').click();await page.locator('.arco-dropdown-option').filter({hasText:'Light'}).click();}
    for(const width of [1440,900,375]){
     await page.setViewportSize({width,height:1000});
     for(const [name,route] of [['list','/tasks/business'],['detail',`/tasks/business/${task.id}`]]){
-     await page.goto(url+route);await visible(page.getByText(locale==='zh'?(name==='list'?'业务任务':'基本信息'):(name==='list'?'Business tasks':'Basic information'),{exact:true}).last());
+     await page.goto(url+route);
+     if(name==='list')await visible(page.getByRole('region',{name:locale==='zh'?'业务任务':'Business tasks',exact:true}));
+     else await visible(page.getByText(locale==='zh'?'基本信息':'Basic information',{exact:true}).last());
      await page.waitForTimeout(200);
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${locale}/${theme}/${width}/${name}: document overflow`);
      await page.screenshot({path:`${output}/${locale}-${theme}-${width}-${name}.png`,fullPage:true});
@@ -77,6 +79,7 @@ try {
    await visible(page.locator('.business-action-modal'));
    await page.locator('.business-action-modal').evaluate(element=>Promise.all(element.getAnimations({subtree:true}).map(animation=>animation.finished.catch(()=>{}))));
    await page.waitForFunction(()=>{const el=document.querySelector('.business-action-modal .arco-modal');return el && Math.abs(el.getBoundingClientRect().width-parseFloat(getComputedStyle(el).width))<0.1 && Number(getComputedStyle(el).opacity)>0.99;});
+   assert.equal(await page.locator('.business-action-modal .arco-modal-title').evaluate(el=>getComputedStyle(el).fontWeight),'400','reason confirmation title uses regular weight');
    const box=await page.locator('.business-action-modal .arco-modal').boundingBox();assert.ok(box.width>300 && box.width<=375 && box.x>=0 && box.x+box.width<=375,'reason dialog fits narrow viewport');
    await page.screenshot({path:`${output}/${locale}-${theme}-375-reason.png`,fullPage:true});
    await page.locator('.business-action-modal').getByRole('button',{name:locale==='zh'?'取消':'Cancel',exact:true}).click();

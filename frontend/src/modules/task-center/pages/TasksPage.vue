@@ -523,7 +523,6 @@ function onEditOrchestration() { router.push({ name: 'task-orchestration' }); }
     <CreateTaskDrawer
       v-model:visible="createVisible"
       @created="onTaskCreated"
-      @edit-orchestration="onEditOrchestration"
     />
   </main>
 </template>

@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS `flow_skip`
     `next_node_type` tinyint(1)   DEFAULT NULL COMMENT '下一个节点类型（0开始节点 1中间节点 2结束节点 3互斥网关 4并行网关）',
     `skip_name`      varchar(100) DEFAULT NULL COMMENT '跳转名称',
     `skip_type`      varchar(40)  DEFAULT NULL COMMENT '跳转类型（PASS审批通过 REJECT退回）',
-    `skip_condition` varchar(200) DEFAULT NULL COMMENT '跳转条件',
+    `skip_condition` clob DEFAULT NULL COMMENT '跳转条件',
     `coordinate`     varchar(100) DEFAULT NULL COMMENT '坐标',
     `create_time`    datetime     DEFAULT NULL COMMENT '创建时间',
     `create_by`       varchar(64)          DEFAULT '' COMMENT '创建人',
@@ -164,3 +164,6 @@ CREATE TABLE IF NOT EXISTS opendata_engine_command (
   request_body clob NOT NULL,
   response_body clob NOT NULL
 );
+
+-- Upgrade existing H2 stores without discarding previously deployed definitions.
+ALTER TABLE flow_skip ALTER COLUMN skip_condition CLOB;

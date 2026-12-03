@@ -28,7 +28,7 @@ export interface Leaf {
   id: string;
   field: string;
   operator: string;
-  value: string | string[] | number;
+  value: string | string[] | number | boolean;
 }
 export interface Condition {
   id: string;
@@ -68,7 +68,20 @@ export interface Branch {
   condition: Condition;
   nodes: WorkflowNode[];
 }
+export interface FormField {
+  code: string; name: string; nameEn?: string;
+  type: 'text' | 'number' | 'date' | 'enum' | 'boolean';
+  required?: boolean; maxLength?: number; min?: number; max?: number; precision?: number;
+  options?: { value: string; label: string; labelEn?: string }[];
+}
+export interface WorkflowPlatform {
+  code: string; name: string; nameEn?: string;
+  forms: { code: string; name: string; nameEn?: string; fields: FormField[] }[];
+}
 export interface Definition {
+  formFields?: FormField[];
+  platformCode?: string;
+  formCode?: string;
   id: string;
   name: string;
   description: string;
@@ -79,6 +92,7 @@ export interface Definition {
   nodes: WorkflowNode[];
 }
 export interface Bootstrap {
+  platforms: WorkflowPlatform[];
   definitions: Definition[];
   dictionaries: Record<string, string[]>;
 }

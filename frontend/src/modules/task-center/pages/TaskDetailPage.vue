@@ -11,11 +11,12 @@
  *   需要输入的处理动作走带标题头与描边 footer 的表单弹窗。
  * - Button：非强调按钮统一 app-btn-neutral（白底描边），每个区域只保留一个主操作。
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import { Message, type FileItem } from '@arco-design/web-vue';
 import { IconPlus, IconDelete, IconFile, IconSend, IconStop } from '@arco-design/web-vue/es/icon';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import AppDetailHeader from '../../../design/components/AppDetailHeader.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import {
   appendTaskRecord,
@@ -41,30 +42,20 @@ const { t, te } = useI18n({ useScope: 'global' });
 const { appLabel, projectLabel } = useTaskLabels();
 const task = computed(() => getTask(String(route.params.taskId)));
 const taskName = computed(() => taskText('name'));
-const terminal = computed(() => Boolean(task.value && ['completed', 'recalled', 'cancelled'].includes(task.value.status)));
-
-/** sticky 判定：与 ProductLayout 的 56px 固定顶栏对齐；吸顶时用 Level-4 阴影分层，常态不画描边。 */
-const STICKY_TOP = 56;
-const opBand = ref<HTMLElement | null>(null);
-const stuck = ref(false);
-let frame = 0;
-function measureSticky() {
-  frame = 0;
-  const el = opBand.value;
-  if (!el) return;
-  stuck.value = el.getBoundingClientRect().top <= STICKY_TOP + 0.5;
+const header = ref<InstanceType<typeof AppDetailHeader>>();
+const headerStuck = ref(false);
+let headerFrame = 0;
+function updateHeaderPosition() {
+  if (headerFrame) return;
+  headerFrame = requestAnimationFrame(() => {
+    headerFrame = 0;
+    headerStuck.value = (header.value?.$el as HTMLElement | undefined)?.getBoundingClientRect().top === 56;
+  });
 }
-function scheduleMeasure() { if (!frame) frame = requestAnimationFrame(measureSticky); }
-onMounted(() => {
-  measureSticky();
-  window.addEventListener('scroll', scheduleMeasure, { passive: true });
-  window.addEventListener('resize', scheduleMeasure);
-});
-onBeforeUnmount(() => {
-  if (frame) cancelAnimationFrame(frame);
-  window.removeEventListener('scroll', scheduleMeasure);
-  window.removeEventListener('resize', scheduleMeasure);
-});
+onMounted(() => { window.addEventListener('scroll', updateHeaderPosition, { passive: true }); updateHeaderPosition(); });
+onBeforeUnmount(() => { window.removeEventListener('scroll', updateHeaderPosition); cancelAnimationFrame(headerFrame); });
+
+const terminal = computed(() => Boolean(task.value && ['completed', 'recalled', 'cancelled'].includes(task.value.status)));
 
 /* ---------------------------------------------------------- 需输入的处理动作（表单弹窗） */
 const actionVisible = ref(false);
@@ -255,26 +246,35 @@ function performConfirm() {
 
 <template>
   <main v-if="task" class="task-detail-page">
-    <!-- 子路由粘性操作带：父级链接 + 当前对象 + 状态 + 关键操作；内容区不再显示页面标题 -->
-    <header ref="opBand" class="detail-op-band" :class="{ 'is-stuck': stuck }">
-      <nav class="detail-crumbs" :aria-label="t('tasks.detail.breadcrumb')">
-        <router-link class="detail-crumb-link" :to="{ name: 'tasks' }">{{ t('tasks.detail.back') }}</router-link>
-        <span class="detail-crumb-sep" aria-hidden="true">/</span>
-        <span class="detail-crumb-current" aria-current="page" :title="taskName">{{ taskName }}</span>
-        <a-tag class="detail-status" :color="statusColor(task.status)">{{ statusLabel(task.status) }}</a-tag>
-      </nav>
+    <AppDetailHeader ancestor-to="/tasks" :ancestor-label="t('tasks.detail.back')" :current-label="taskName" :nav-aria-label="t('tasks.detail.breadcrumb')" ref="header" class="task-detail-header" :class="{ 'is-stuck': headerStuck }">
+      <template v-if="canHandle()" #actions>
+          <div class="handle-actions">
+            <a-button v-if="!isReview" class="app-btn-neutral" @click="openAction('return')">{{ t('tasks.detail.return') }}</a-button>
+            <a-button class="app-btn-neutral" @click="openAction('finish')">{{ t('tasks.detail.finish') }}</a-button>
+            <a-button class="app-btn-neutral" @click="openAction('transfer')">{{ t('tasks.detail.transfer') }}</a-button>
+            <a-button v-if="task.creator === currentTaskUser" class="app-btn-neutral" @click="openAction('recall')">{{ t('tasks.detail.recall') }}</a-button>
+            <a-button v-if="isReview" status="danger" class="handling-reject" @click="openAction('reject')">{{ t('tasks.detail.reject') }}</a-button>
+            <a-button type="primary" :loading="actionLoading" @click="submitHandling">{{ t(isReview ? 'tasks.actionsLog.approve' : 'tasks.detail.submit') }}</a-button>
+          </div>
+      </template>
+    </AppDetailHeader>
 
-    </header>
+
 
     <div class="detail-grid">
       <div class="detail-main">
-        <section class="detail-group" aria-labelledby="detail-info-title">
-          <h2 id="detail-info-title" class="detail-group-title">{{ t('tasks.detail.overview') }}</h2>
-          <div class="task-detail-fields">
+        <section class="detail-group task-info-panel" aria-labelledby="detail-info-title">
+          <div class="task-info-heading"><h2 id="detail-info-title" class="detail-group-title">{{ t('tasks.detail.overview') }}</h2></div>
+          <div class="task-detail-fields app-detail-list">
             <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.taskId') }}</span><span class="app-detail-value">{{ task.id }}</span></div>
-            <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.priority') }}</span><span class="app-detail-value"><a-tag :color="priorityColor(task.priority)">{{ priorityLabel(task.priority) }}</a-tag></span></div>
+            <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.name') }}</span><span class="app-detail-value">{{ taskName }}</span></div>
+            <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.priority') }}</span><span class="app-detail-value">{{ priorityLabel(task.priority) }}</span></div>
+            <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.status') }}</span><span class="app-detail-value">{{ statusLabel(task.status) }}</span></div>
+            <div class="app-detail-row"><span class="app-detail-label">{{ t('taskInfo.creator') }}</span><span class="app-detail-value">{{ task.creator || '—' }}</span></div>
             <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.createdAt') }}</span><span class="app-detail-value">{{ task.createdAt }}</span></div>
-            <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.create.deadline') }}</span><span class="app-detail-value">{{ task.deadline }}</span></div>
+            <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.create.deadline') }}</span><span class="app-detail-value">{{ task.deadline || '—' }}</span></div>
+            <div class="app-detail-row"><span class="app-detail-label">{{ t('taskInfo.updater') }}</span><span class="app-detail-value">{{ task.records[task.records.length - 1]?.operator || '—' }}</span></div>
+            <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.updatedAt') }}</span><span class="app-detail-value">{{ task.updatedAt || '—' }}</span></div>
             <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.sourceApp') }}</span><span class="app-detail-value">{{ appLabel(task.sourceApp) }}</span></div>
             <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.targetApp') }}</span><span class="app-detail-value">{{ appLabel(task.targetApp) }}</span></div>
             <div class="app-detail-row"><span class="app-detail-label">{{ t('tasks.fields.vehicle') }}</span><span class="app-detail-value">{{ task.vehicle || '—' }}</span></div>
@@ -293,17 +293,18 @@ function performConfirm() {
           </div>
         </section>
 
-        <section class="detail-group" aria-labelledby="detail-content-title">
-          <h2 id="detail-content-title" class="detail-group-title">{{ t('tasks.detail.taskContent') }}</h2>
+
+        <section class="detail-group task-content-panel" aria-labelledby="detail-content-title">
+          <div class="task-info-heading"><h2 id="detail-content-title" class="detail-group-title">{{ t('tasks.detail.taskContent') }}</h2></div>
           <p class="task-content">{{ taskText('content') || t('tasks.detail.noOpinion') }}</p>
         </section>
 
-        <section v-if="canHandle()" class="detail-group" aria-labelledby="detail-handle-title">
-          <h2 id="detail-handle-title" class="detail-group-title">{{ t('tasks.detail.handle') }}</h2>
+        <section v-if="canHandle()" class="detail-group task-handling-panel" aria-labelledby="detail-handle-title">
+          <div class="task-info-heading"><h2 id="detail-handle-title" class="detail-group-title">{{ t('tasks.detail.handle') }}</h2></div>
           <a-form class="handling-form" layout="vertical" :model="{ handlingOpinion }">
             <a-form-item>
               <template #label><span class="app-field-label">{{ t(isReview ? 'taskHandling.reviewOpinion' : 'tasks.detail.handlingOpinion') }}</span></template>
-              <a-textarea v-model="handlingOpinion" :max-length="500" :placeholder="t('tasks.detail.input')" :auto-size="{ minRows: 3, maxRows: 6 }" />
+              <a-textarea v-model="handlingOpinion" show-word-limit :max-length="500" :placeholder="t('tasks.detail.input')" :auto-size="{ minRows: 3, maxRows: 6 }" />
             </a-form-item>
             <a-form-item>
               <template #label><span class="app-field-label">{{ t('tasks.detail.attachments') }}</span></template>
@@ -316,20 +317,13 @@ function performConfirm() {
             <a-form-item>
               <template #label><span class="app-field-label">{{ t('taskHandling.copy') }}</span></template>
               <div class="handling-copy">
-                <div class="handling-copy-type"><span>{{ t('taskHandling.type') }}</span><a-radio-group v-model="copyType"><a-radio value="users">{{ t('taskHandling.users') }}</a-radio><a-radio value="roles">{{ t('taskHandling.roles') }}</a-radio></a-radio-group></div>
-                <a-select v-if="copyType === 'users'" v-model="copiedMembers" multiple allow-search allow-clear :options="memberOptions" :placeholder="t('tasks.detail.input')" :aria-label="t('taskHandling.users')" />
-                <a-select v-else v-model="copiedRoles" multiple allow-search allow-clear :options="roles.map(role => ({ value: role.id, label: role.name }))" :placeholder="t('tasks.detail.input')" :aria-label="t('taskHandling.roles')" />
+                <div class="handling-copy-type"><a-radio-group v-model="copyType"><a-radio value="users">{{ t('taskHandling.users') }}</a-radio><a-radio value="roles">{{ t('taskHandling.roles') }}</a-radio></a-radio-group></div>
+                <a-select v-if="copyType === 'users'" v-model="copiedMembers" multiple allow-search allow-clear :options="memberOptions" :placeholder="t('taskReturn.select')" :aria-label="t('taskHandling.users')" />
+                <a-select v-else v-model="copiedRoles" multiple allow-search allow-clear :options="roles.map(role => ({ value: role.id, label: role.name }))" :placeholder="t('taskReturn.select')" :aria-label="t('taskHandling.roles')" />
               </div>
             </a-form-item>
           </a-form>
-          <div class="handle-actions">
-            <a-button v-if="!isReview" class="app-btn-neutral" @click="openAction('return')">{{ t('tasks.detail.return') }}</a-button>
-            <a-button class="app-btn-neutral" @click="openAction('finish')">{{ t('tasks.detail.finish') }}</a-button>
-            <a-button class="app-btn-neutral" @click="openAction('transfer')">{{ t('tasks.detail.transfer') }}</a-button>
-            <a-button v-if="task.creator === currentTaskUser" class="app-btn-neutral" @click="openAction('recall')">{{ t('tasks.detail.recall') }}</a-button>
-            <a-button v-if="isReview" status="danger" class="handling-reject" @click="openAction('reject')">{{ t('tasks.detail.reject') }}</a-button>
-            <a-button type="primary" :loading="actionLoading" @click="submitHandling">{{ t(isReview ? 'tasks.actionsLog.approve' : 'tasks.detail.submit') }}</a-button>
-          </div>
+
         </section>
       </div>
 
@@ -360,7 +354,7 @@ function performConfirm() {
     </div>
 
     <!-- 表单弹窗：带标题头 + 描边 footer（DESIGN.md · Dialog / Department dialog action block） -->
-    <a-modal v-model:visible="actionVisible" class="detail-form-dialog" :width="560" :title="currentAction.title" :mask-closable="!actionLoading" :esc-to-close="!actionLoading">
+    <a-modal v-model:visible="actionVisible" class="detail-form-dialog" :modal-class="actionKind === 'recall' ? 'app-secondary-confirmation' : undefined" :width="560" :title="currentAction.title" :mask-closable="!actionLoading" :esc-to-close="!actionLoading">
       <p v-if="actionKind !== 'return'" class="detail-form-message">{{ currentAction.message }}</p>
       <a-form :model="actionForm" layout="vertical">
         <a-form-item v-if="actionKind === 'return'" required :validate-status="returnNodeError ? 'error' : undefined" :help="returnNodeError ? t('taskReturn.required') : undefined">
@@ -402,35 +396,26 @@ function performConfirm() {
 
 <style scoped>
 /* 页面外侧间距统一由应用外壳提供。 */
-.task-detail-page { display: flex; flex-direction: column; gap: 12px; align-items: stretch; min-height: calc(100dvh - 88px); padding-left: 0; }
+.task-detail-page { width: 100%; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; align-items: stretch; min-height: calc(100dvh - 88px); padding-left: 0; }
 .task-not-found { min-height: calc(100dvh - 88px); margin-left: 0; padding: 16px; border-radius: 2px; background: var(--app-surface); }
 
 /* 白色 sticky 操作带：常态无描边，吸顶用 Level-4 阴影；面包屑 14px，当前项 600 且非链接 */
-.detail-op-band { position: sticky; top: 56px; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; padding: 12px 16px; border-radius: 2px; background: var(--app-surface); transition: box-shadow 160ms ease; }
-.detail-op-band.is-stuck { box-shadow: var(--app-shadow-4); }
-.detail-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; line-height: 22px; }
-.detail-crumb-link { flex: none; color: var(--color-text-2); text-decoration: none; }
-.detail-crumb-link:hover, .detail-crumb-link:focus-visible { color: var(--app-accent); }
-.detail-crumb-sep { flex: none; color: var(--color-text-3); }
-.detail-crumb-current { min-width: 0; overflow: hidden; color: var(--color-text-1); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.detail-status { flex: none; margin-left: 4px; }
-.detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 
 /* 独立白卡分组：16px 内边距 / 2px 圆角 / 12px 模块间距，卡片之间不再嵌套 */
-.detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 12px; }
+.detail-grid { width: 100%; min-width: 0; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 12px; }
 .detail-main, .detail-side { display: grid; gap: 12px; min-width: 0; }
 .detail-group { min-width: 0; padding: 16px; border-radius: 2px; background: var(--app-surface); }
 .detail-group-title { margin: 0 0 12px; color: var(--color-text-1); font-size: 16px; font-weight: 600; line-height: 24px; }
 
-/* 只读事实：共享 .app-detail-row 的标签/值列与冒号令牌，宽字段跨两列 */
-.task-detail-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
-.task-detail-fields .wide { grid-column: 1 / -1; }
+/* 只读字段复用共享摘要行，标签和值同行。 */
+.task-detail-fields .app-detail-label { color: var(--color-text-3); }
+.task-detail-fields .app-detail-label, .task-detail-fields .app-detail-value { font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-body); }
 .task-attachment-list { display: flex; flex-wrap: wrap; gap: 12px; }
 .task-attachment { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-1); }
 .app-detail-note { display: block; margin-top: 4px; color: var(--color-text-3); font-size: 12px; line-height: 20px; }
 .task-content { margin: 0; color: var(--color-text-1); font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* 任务处理：只读摘要 + 右对齐操作行，用空白而非分隔线分区 */
+/* 任务办理表单，操作组由顶部操作栏统一承载。 */
 .task-handle-summary { margin-bottom: 16px; }
 .handle-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
@@ -460,8 +445,6 @@ function performConfirm() {
 @media (max-width: 640px) {
   .detail-op-band { align-items: flex-start; flex-direction: column; }
   .detail-actions { margin-left: 0; }
-  .task-detail-fields { grid-template-columns: 1fr; }
-  .task-detail-fields .wide { grid-column: auto; }
   .handle-actions { justify-content: flex-start; }
 }
 @media (max-width: 900px) {
@@ -484,4 +467,27 @@ function performConfirm() {
 .handling-copy-type { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .handle-actions { justify-content: flex-end; flex-wrap: wrap; }
 .handling-reject { border: 1px solid currentColor; }
+</style>
+
+<style scoped>
+.task-info-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.task-info-heading .detail-group-title { margin-bottom: 0; }
+</style>
+
+<style scoped>
+.task-info-panel .task-info-heading, .task-content-panel .task-info-heading, .task-handling-panel .task-info-heading { padding-bottom: 12px; border-bottom: 1px solid var(--app-divider); }
+.task-info-panel .task-detail-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; }
+.task-info-panel .app-detail-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.task-info-panel .app-detail-label { flex: none; }
+.task-info-panel .app-detail-value { min-width: 0; overflow-wrap: anywhere; }
+.task-info-panel .wide { grid-column: 1 / -1; }
+@media (max-width: 1280px) { .task-info-panel .task-detail-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .task-info-panel .task-detail-fields { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<style scoped>
+.task-detail-header { position: sticky; top: 56px; z-index: 20; transition: box-shadow 180ms ease, border-radius 180ms ease; }
+.task-detail-header.is-stuck { box-shadow: var(--app-shadow-4); }
+.task-handling-panel .handling-form { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .task-detail-header { transition: none; } }
 </style>

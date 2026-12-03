@@ -866,7 +866,8 @@ function deptNameById(id: string) {
   font-weight: 400;
 }
 .um-link { border: 0; background: transparent; padding: 0; color: var(--app-accent); cursor: pointer; font: inherit; font-size: 14px; line-height: 20px; }
-.um-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* hover 不加下划线（DESIGN.md · Enterprise list presentation，2026-12-03 用户裁决） */
+.um-link:hover { text-decoration: none; }
 .um-sub { font-size: 12px; color: var(--color-text-3); line-height: 18px; }
 .um-contact { display: flex; flex-direction: column; gap: 2px; }
 .um-contact span { font-size: 13px; line-height: 18px; color: var(--color-text-2); }

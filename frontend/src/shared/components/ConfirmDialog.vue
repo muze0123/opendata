@@ -18,9 +18,7 @@ import {
  * 状态图标与标题**同一水平、同一行**（2026-11-08 用户裁决）：图标放在与标题首行绑定的定高槽里，
  * 副标题只留在右侧文案列，不会把图标相对整块文案继续下推。
  *
- * 标题字重跟随副标题（2026-11-23 用户裁决）：有副标题 → 600；无副标题 → 正文字重 400
- * （标题是弹窗内唯一文本）。由样式里的 `.app-confirm-title:only-child` 按结构事实实现，
- * 调用方无需也无法逐处声明；不要通过删副标题、缩短统一文案或改标题字号来达成同样观感。
+ * 二次确认标题统一使用常规字重 400，不随副标题有无变化（2026-12-03 用户裁决）。
  *
  * 按钮文案默认走 i18n 的 common.*，调用方应传入业务文案 t(...)。
  * 组件只做模板挂载（不命令式挂载），保证 useI18n() 的注入上下文可用。
@@ -142,7 +140,9 @@ function onCancel() {
    外层改 flex-start，让图标槽与标题首行顶部对齐；槽高取标题行高 24px 并垂直居中 20px 图标，
    两者中心因此始终重合。副标题留在 .app-confirm-copy 内，不再把图标相对整块文案下推
    （旧的 align-items:center 在 1/2 行副标题时分别偏移 15px / 28px）。 */
-.app-confirm-main { display: flex; align-items: flex-start; gap: var(--mt-ds-space-6); width: 100%; min-width: 0; }
+/* DESIGN.md · Confirmation dialogs：图标与标题列的间距为 10px 单一令牌（2026-11-24 用户裁决），
+   不再使用 24px 的通用 space-6；该值在 ConfirmDialog 一处消费，所有确认弹窗同步生效。 */
+.app-confirm-main { display: flex; align-items: flex-start; gap: var(--mt-ds-confirm-icon-gap); width: 100%; min-width: 0; }
 .app-confirm-icon-slot {
   flex: none;
   display: inline-flex;
@@ -160,18 +160,11 @@ function onCancel() {
 .app-confirm-title {
   margin: 0;
   font-size: var(--mt-ds-font-title);
-  font-weight: var(--mt-ds-weight-title);
+  font-weight: var(--mt-ds-weight-body);
   line-height: var(--mt-ds-line-title);
   color: var(--color-text-1);
   overflow-wrap: anywhere;
 }
-/* 标题字重跟随「是否有副标题」（2026-11-23 用户裁决，DESIGN.md · Dialog）：
-   有副标题时标题保持 600，靠这一级字重差与 14px/400 的说明行分层；
-   无副标题时标题就是弹窗内唯一的文本且为完整陈述句，没有第二行可供分层，
-   加粗只会显得过重，因此降为正文字重 400。
-   :only-child 恰好等价于「文案列里没有渲染任何 .app-confirm-desc」——按结构事实判定，
-   不按标题字符串、图标类型或调用方 prop，调用点无需声明，新增单行确认自动继承。 */
-.app-confirm-title:only-child { font-weight: var(--mt-ds-weight-body); }
 .app-confirm-desc {
   margin: var(--mt-ds-space-2) 0 0;
   font-size: var(--mt-ds-font-body);

@@ -1,8 +1,7 @@
 import ExcelJS from 'exceljs';
 import { emptyPart, seedPart, type Part } from './parts';
 
-/** 导入导出列与新增/编辑抽屉字段保持一致；附件不随表格传输，需在各记录中单独上传。 */
-/** 导入导出列与抽屉字段保持一致（2026-11-23 重排）；附件与富文本 HTML 不随表格传输。 */
+/** 导入导出列与抽屉字段保持一致（2026-11-23 重排）；商标结构化行与证书附件不随表格传输，需在导入后逐条补齐。 */
 export const PART_SHEET_FIELDS = [
   'code', 'regulationCode', 'name', 'model', 'certificateNo', 'certificateVersion',
   'issueDate', 'issuer', 'agency', 'validUntil', 'versionNote',

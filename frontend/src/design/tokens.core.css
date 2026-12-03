@@ -20,6 +20,7 @@ body {
   --mt-ds-filter-width: 200px;
   --mt-ds-confirm-width: 560px;
   --mt-ds-confirm-height: 250px;
+  --mt-ds-confirm-icon-gap: 10px;
   --mt-ds-header-height: 56px;
   --mt-ds-sidebar-width: 205px;
   --mt-ds-sidebar-collapsed: 64px;

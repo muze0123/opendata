@@ -8,14 +8,14 @@ import ColumnSettingsPopover, { type ColumnSettingsItem } from '../../../shared/
 import { freezeEdgeColumns } from '../../../shared/tableColumns';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import { useTaskCenterStore } from '../../task-center/stores/taskCenter';
-import { auditActors, auditRecords, type AuditRecord } from '../data/audit';
+import { auditActors, auditModules, auditRecords, type AuditRecord } from '../data/audit';
 import { auditActionColor, useAuditLabels } from '../labels';
 import { makeAuditExport } from '../data/export';
 
 /**
  * 审计管理（M6 审计查询 + P7 审计记录合并口径）。
  *
- * 全链路留痕只读：检索（操作人/时间段/动作类型/来源模块/结果/关键字）
+ * 全链路留痕只读：检索（操作人/时间段/动作类型/来源模块/应用平台/结果/关键字）
  * + 单条详情 + 按当前筛选导出审计报告。写留痕由各业务模块产生，本页不写。
  */
 interface Filters {
@@ -23,14 +23,15 @@ interface Filters {
   actor: string;
   actionType: string;
   module: string;
+  platform: string;
   result: string;
   keyword: string;
 }
 
-const { t } = useI18n({ useScope: 'global' });
-const { actionLabel, moduleLabel, roleLabel, resultLabel } = useAuditLabels();
+const { t, locale } = useI18n({ useScope: 'global' });
+const { actionLabel, changeFieldLabel, moduleLabel, platformLabel, roleLabel, resultLabel } = useAuditLabels();
 
-const emptyFilters = (): Filters => ({ timeRange: [], actor: '', actionType: '', module: '', result: '', keyword: '' });
+const emptyFilters = (): Filters => ({ timeRange: [], actor: '', actionType: '', module: '', platform: '', result: '', keyword: '' });
 const draft = reactive<Filters>(emptyFilters());
 const applied = reactive<Filters>(emptyFilters());
 
@@ -41,11 +42,13 @@ const drawerOpen = ref(false);
 const detail = ref<AuditRecord | null>(null);
 
 const actionTypeOptions = ['login', 'view', 'create', 'update', 'delete', 'import', 'export', 'review', 'grant', 'config'] as const;
-const moduleOptions = ['account', 'grant', 'audit', 'message', 'system'] as const;
+/** 操作模块选项 = 系统真实功能模块，顺序与导航一致（见 data/audit.ts · auditModules） */
+const moduleOptions = auditModules;
+const platformOptions = ['opendata', 'hmg', 'ecoc'] as const;
 
 /* ---------------------------------------------- 筛选条件设置（DESIGN.md · List settings popover） */
 
-const FILTER_KEYS = ['time', 'actor', 'actionType', 'module', 'result', 'keyword'] as const;
+const FILTER_KEYS = ['time', 'actor', 'actionType', 'platform', 'module', 'result', 'keyword'] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
 /** 筛选行不锁定任何字段（DESIGN.md：No filter row is locked） */
 const defaultFilterSettings: { key: FilterKey; visible: boolean }[] = FILTER_KEYS.map((key) => ({ key, visible: true }));
@@ -62,13 +65,13 @@ function onFilterSettingsChanged(next: ColumnSettingsItem[]) {
 
 /* ---------------------------------------------- 列设置（DESIGN.md · List settings popover） */
 
-/** 列序即业务口径（2026-10-27 用户裁决）：时间 → 人 → 模块 → 类型 → 对象 → 摘要 → 结果；操作列恒最后 */
-const COLUMN_KEYS = ['time', 'actor', 'module', 'actionType', 'target', 'summary', 'result'] as const;
+/** 列序即业务口径（2026-12-03 用户裁决）：时间 → 人 → 平台 → 模块 → 类型 → 摘要 → 变更明细 → 结果；操作列恒最后 */
+const COLUMN_KEYS = ['time', 'actor', 'platform', 'module', 'actionType', 'summary', 'changes', 'result'] as const;
 type ColumnKey = (typeof COLUMN_KEYS)[number];
-/** summary 不设固定宽：吸收剩余空间并单行省略（内容长度差异大）；其余列按内容最小可读宽收紧 */
-const COLUMN_WIDTHS: Record<ColumnKey, number | undefined> = { time: 165, actor: 85, module: 105, actionType: 95, target: 175, summary: undefined, result: 75 };
-/** 摘要列无固定宽，参与横向最小宽计算时按 240 计（窄屏保可读，宁可横向滚动也不压成碎字） */
-const SUMMARY_MIN_WIDTH = 240;
+/** summary/changes 不设固定宽：吸收剩余空间并单行省略；其余列按内容最小可读宽收紧 */
+const COLUMN_WIDTHS: Record<ColumnKey, number | undefined> = { time: 165, actor: 104, module: 110, actionType: 124, platform: 130, summary: undefined, changes: 108, result: 88 };
+/** 无固定宽列参与横向最小宽计算时的取值（窄屏保可读，宁可横向滚动也不压成碎字） */
+const MIN_WIDTHS: Partial<Record<ColumnKey, number>> = { summary: 240, changes: 100 };
 /** 首列（操作时间，记录标识列）锁定可见；操作列不进列设置、恒为最后一列（DESIGN.md） */
 const defaultColumnSettings: { key: ColumnKey; visible: boolean; disabled: boolean }[] = COLUMN_KEYS.map((key) => ({ key, visible: true, disabled: key === 'time' }));
 const columnSettings = ref(defaultColumnSettings.map((setting) => ({ ...setting })));
@@ -76,65 +79,106 @@ const columnSettingsOpen = ref(false);
 const columnSettingsItems = computed<ColumnSettingsItem[]>(() => columnSettings.value.map((setting) => ({ ...setting, label: t(`audit.columns.${setting.key}`) })));
 const defaultColumnItems = computed<ColumnSettingsItem[]>(() => defaultColumnSettings.map((setting) => ({ ...setting, label: t(`audit.columns.${setting.key}`) })));
 
+/** 全列排序（2026-12-03 用户裁决）：9 个业务列均带升序/降序图标，操作列不参与 */
+const sortField = ref<ColumnKey>('time');
+const sortDirection = ref<'ascend' | 'descend'>('descend');
+
 function onColumnSettingsChanged(next: ColumnSettingsItem[]) {
   columnSettings.value = next.map((item) => ({
     key: item.key as ColumnKey,
     visible: item.visible,
     disabled: item.key === 'time',
   }));
+  // 隐藏当前排序列时清除排序，避免不可见列继续影响列表顺序（DESIGN.md · Table sorting）
+  if (!columnSettings.value.some((setting) => setting.key === sortField.value && setting.visible)) {
+    sortField.value = 'time';
+    sortDirection.value = 'descend';
+  }
 }
 
 const tableColumns = computed<TableColumnData[]>(() => {
   const dataColumns = columnSettings.value.filter((setting) => setting.visible).map((setting): TableColumnData => ({
     title: t(`audit.columns.${setting.key}`),
-    dataIndex: setting.key === 'target' ? 'targetName' : setting.key,
-    slotName: ['actionType', 'module', 'target', 'summary', 'result'].includes(setting.key) ? setting.key : undefined,
+    dataIndex: setting.key,
+    slotName: ['actionType', 'module', 'platform', 'summary', 'changes', 'result'].includes(setting.key) ? setting.key : undefined,
     width: COLUMN_WIDTHS[setting.key],
-    ...(setting.key === 'time' ? { sortable: { sortDirections: ['ascend', 'descend'], defaultSortOrder: 'descend' } } : {}),
+    // sorter: true = 只提供表头升降序图标与方向，顺序由数据层统一计算，Arco 不再自行重排
+    sortable: {
+      sortDirections: ['ascend', 'descend'],
+      sorter: true,
+      sortOrder: sortField.value === setting.key ? sortDirection.value : undefined,
+    },
   }));
   return freezeEdgeColumns([...dataColumns, { title: t('audit.columns.actions'), dataIndex: 'actions', slotName: 'actions', width: 80 }]);
 });
 
 const horizontalWidth = computed(() => tableColumns.value.reduce(
-  (total, column) => total + Number(column.width ?? (column.dataIndex === 'summary' ? SUMMARY_MIN_WIDTH : 140)),
+  (total, column) => total + Number(column.width ?? MIN_WIDTHS[column.dataIndex as ColumnKey] ?? 140),
   0,
 ));
 
 const filteredRows = computed<AuditRecord[]>(() => {
   const keyword = applied.keyword.trim().toLowerCase();
   const [start, end] = applied.timeRange;
-  return auditRecords
-    .filter((record) => {
-      if (applied.actor && record.actor !== applied.actor) return false;
-      if (applied.actionType && record.actionType !== applied.actionType) return false;
-      if (applied.module && record.module !== applied.module) return false;
-      if (applied.result && record.result !== applied.result) return false;
-      if (start && record.time.slice(0, 10) < start) return false;
-      if (end && record.time.slice(0, 10) > end) return false;
-      if (keyword) {
-        const haystack = `${record.id} ${record.actor} ${record.targetType} ${record.targetName} ${record.summary}`.toLowerCase();
-        if (!haystack.includes(keyword)) return false;
-      }
-      return true;
-    })
-    .sort((a, b) => (sortDirection.value === 'ascend' ? a.time.localeCompare(b.time) : b.time.localeCompare(a.time)));
+  return auditRecords.filter((record) => {
+    if (applied.actor && record.actor !== applied.actor) return false;
+    if (applied.actionType && record.actionType !== applied.actionType) return false;
+    if (applied.module && record.module !== applied.module) return false;
+    if (applied.platform && record.platform !== applied.platform) return false;
+    if (applied.result && record.result !== applied.result) return false;
+    if (start && record.time.slice(0, 10) < start) return false;
+    if (end && record.time.slice(0, 10) > end) return false;
+    if (keyword) {
+      const haystack = `${record.id} ${record.actor} ${record.summary}`.toLowerCase();
+      if (!haystack.includes(keyword)) return false;
+    }
+    return true;
+  });
+});
+
+/** 排序取展示文本（枚举走当前语言文案），变更明细按条数；相同值时用时间倒序兜底，保证翻页稳定 */
+function sortText(record: AuditRecord, key: ColumnKey): string {
+  switch (key) {
+    case 'time': return record.time;
+    case 'actor': return record.actor;
+    case 'platform': return platformLabel(record.platform);
+    case 'module': return moduleLabel(record.module);
+    case 'actionType': return actionLabel(record.actionType);
+    case 'summary': return record.summary;
+    case 'changes': return String(record.changes.length);
+    case 'result': return resultLabel(record.result);
+  }
+}
+
+/** 排序在「过滤后、分页前」完成，Arco 只负责图标与方向（DESIGN.md · Table sorting） */
+const sortedRows = computed<AuditRecord[]>(() => {
+  const collator = new Intl.Collator(locale.value, { numeric: true, sensitivity: 'base' });
+  const factor = sortDirection.value === 'ascend' ? 1 : -1;
+  return [...filteredRows.value].sort((a, b) => {
+    const delta = collator.compare(sortText(a, sortField.value), sortText(b, sortField.value));
+    return delta !== 0 ? delta * factor : b.time.localeCompare(a.time);
+  });
 });
 
 /** DESIGN.md · Empty：区分「暂无数据」与「搜索不到相关内容」两种空态 */
 const hasApplied = computed(() => Boolean(
-  applied.timeRange.length || applied.actor || applied.actionType || applied.module || applied.result || applied.keyword.trim(),
+  applied.timeRange.length || applied.actor || applied.actionType || applied.module || applied.platform || applied.result || applied.keyword.trim(),
 ));
 
-/* ---------------------------------------------- 排序（操作时间）与分页（DESIGN.md · Pagination） */
+/** 变更明细徽标与悬浮（PRD §5.5）：行级只显示数量，字段名走 tooltip，明细走详情抽屉 */
+function changeTooltip(record: AuditRecord): string {
+  return t('audit.table.changeTooltip', { fields: record.changes.map((change) => changeFieldLabel(change.field)).join('、') });
+}
 
-const sortDirection = ref<'ascend' | 'descend'>('descend');
+/* ---------------------------------------------- 分页（DESIGN.md · Pagination） */
+
 const page = ref(1);
 const pageSize = ref(10);
 const jumpPage = ref(1);
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / pageSize.value)));
-/** 当前页数据：全量过滤结果切片，翻页间保持筛选与排序 */
-const pagedRows = computed(() => filteredRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
+/** 当前页数据：全量排序结果切片，翻页间保持筛选与排序 */
+const pagedRows = computed(() => sortedRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
 /** 5 页滑动窗口页码（DESIGN.md · Pagination） */
 const pageNumbers = computed(() => {
   const windowSize = Math.min(totalPages.value, 5);
@@ -154,11 +198,17 @@ function handlePageSizeChange(value: unknown) {
   setPage(1);
 }
 
-/** 操作时间列表头排序 → 数据层重排（a-table 仅对当前页切片排序，需在过滤层处理） */
+/** 表头排序 → 数据层重排（全部业务列支持；第三次点击清空方向时回到默认时间倒序） */
 function handleSort(dataIndex: unknown, direction: unknown) {
-  if (dataIndex !== 'time') return;
-  if (direction !== 'ascend' && direction !== 'descend') return;
-  sortDirection.value = direction;
+  const key = dataIndex as ColumnKey;
+  if (!COLUMN_KEYS.includes(key)) return;
+  if (direction === 'ascend' || direction === 'descend') {
+    sortField.value = key;
+    sortDirection.value = direction;
+  } else {
+    sortField.value = 'time';
+    sortDirection.value = 'descend';
+  }
   setPage(1);
 }
 
@@ -167,8 +217,18 @@ onMounted(() => {
   window.setTimeout(() => { loading.value = false; }, 320);
 });
 
+/* 变更明细展示（PRD §5.5）：默认只展开前 5 项，字段多时折叠，避免抽屉被长列表淹没 */
+const CHANGES_PREVIEW_LIMIT = 5;
+const changesExpanded = ref(false);
+const visibleChanges = computed(() => {
+  const changes = detail.value?.changes ?? [];
+  return changesExpanded.value ? changes : changes.slice(0, CHANGES_PREVIEW_LIMIT);
+});
+const hiddenChangeCount = computed(() => Math.max(0, (detail.value?.changes.length ?? 0) - CHANGES_PREVIEW_LIMIT));
+
 function openDetail(record: AuditRecord) {
   detail.value = record;
+  changesExpanded.value = false;
   drawerOpen.value = true;
 }
 
@@ -210,13 +270,20 @@ async function confirmExport() {
   exporting.value = true;
   try {
     const blob = await makeAuditExport({
-      records: filteredRows.value,
+      records: sortedRows.value,
       text: (record) => ({
         role: roleLabel(record.role),
         actionType: actionLabel(record.actionType),
         module: moduleLabel(record.module),
+        platform: platformLabel(record.platform),
         result: resultLabel(record.result),
       }),
+      changesText: {
+        sheetName: t('audit.columns.changes'),
+        headers: [t('audit.detail.id'), t('audit.detail.changesField'), t('audit.detail.changesBefore'), t('audit.detail.changesAfter')],
+        emptyCell: t('audit.detail.changesCellPlaceholder'),
+        fieldText: (change) => changeFieldLabel(change.field),
+      },
       meta: [
         `导出时间：${new Date().toLocaleString()}`,
         '筛选条件：' + [
@@ -224,6 +291,7 @@ async function confirmExport() {
           applied.actor ? `${t('audit.filters.actor')} ${applied.actor}` : '',
           applied.actionType ? `${t('audit.filters.actionType')} ${actionLabel(applied.actionType as AuditRecord['actionType'])}` : '',
           applied.module ? `${t('audit.filters.module')} ${moduleLabel(applied.module as AuditRecord['module'])}` : '',
+          applied.platform ? `${t('audit.filters.platform')} ${platformLabel(applied.platform as AuditRecord['platform'])}` : '',
           applied.result ? `${t('audit.filters.result')} ${resultLabel(applied.result as AuditRecord['result'])}` : '',
           applied.keyword ? `${t('audit.filters.keyword')} ${applied.keyword}` : '',
         ].filter(Boolean).join('；') || '全部',
@@ -302,6 +370,18 @@ async function confirmExport() {
             <a-option v-for="code in moduleOptions" :key="code" :value="code">{{ moduleLabel(code) }}</a-option>
           </a-select>
           <a-select
+            v-else-if="key === 'platform'"
+            :id="`audit-filter-platform`"
+            v-model="draft.platform"
+            class="audit-filter app-filter-control"
+            :placeholder="t('audit.filters.platform')"
+            :aria-label="t('audit.filters.platform')"
+            allow-clear
+          >
+            <a-option value="">{{ t('audit.filters.all') }}</a-option>
+            <a-option v-for="code in platformOptions" :key="code" :value="code">{{ platformLabel(code) }}</a-option>
+          </a-select>
+          <a-select
             v-else-if="key === 'result'"
             :id="`audit-filter-result`"
             v-model="draft.result"
@@ -355,14 +435,16 @@ async function confirmExport() {
       </div>
     </form>
 
-    <!-- 数据列表：标题「审计记录」+ 右侧导出/列设置；分页按 DESIGN.md Pagination 契约 -->
+    <!-- 数据列表：无标题与计数（总数只在分页器出现一次），导出占标题位、列设置靠右 -->
     <section class="audit-list" role="region" :aria-label="t('audit.listTitle')">
-      <AppListToolbar :title="t('audit.listTitle')" :summary="t('audit.pagination.total', { count: filteredRows.length })">
-        <template #actions>
+      <AppListToolbar>
+        <template #start>
           <a-button class="app-btn-neutral" @click="requestExport">
             <template #icon><IconDownload /></template>
             {{ t('audit.actions.export') }}
           </a-button>
+        </template>
+        <template #actions>
           <ColumnSettingsPopover
             v-model:visible="columnSettingsOpen"
             :items="columnSettingsItems"
@@ -398,16 +480,19 @@ async function confirmExport() {
         <a-tag :color="auditActionColor(record.actionType)">{{ actionLabel(record.actionType) }}</a-tag>
       </template>
       <template #module="{ record }">{{ moduleLabel(record.module) }}</template>
-      <template #target="{ record }">
-        <div class="audit-target">
-          <span>{{ record.targetName }}</span>
-          <small>{{ record.targetType }}</small>
-        </div>
+      <template #platform="{ record }">
+        <span class="audit-platform"><span class="audit-platform-dot" :class="`is-${record.platform}`" aria-hidden="true" />{{ platformLabel(record.platform) }}</span>
       </template>
       <template #summary="{ record }">
         <a-tooltip :content="record.summary" position="top" :disabled="!record.summary">
           <span class="audit-summary">{{ record.summary }}</span>
         </a-tooltip>
+      </template>
+      <template #changes="{ record }">
+        <a-tooltip v-if="record.changes.length" :content="changeTooltip(record)" position="top">
+          <a-tag class="audit-changes-badge" size="small">{{ t('audit.table.changeBadge', { count: record.changes.length }) }}</a-tag>
+        </a-tooltip>
+        <span v-else class="audit-changes-none">—</span>
       </template>
       <template #result="{ record }">
         <span class="audit-result" :class="`is-${record.result}`">
@@ -464,12 +549,17 @@ async function confirmExport() {
             <span class="app-detail-label">{{ t('audit.detail.actor') }}</span>
             <span class="app-detail-value">{{ detail.actor }}<a-tag class="audit-detail-role" size="small">{{ roleLabel(detail.role) }}</a-tag></span>
           </div>
+          <div class="app-detail-row">
+            <span class="app-detail-label">{{ t('audit.detail.platform') }}</span>
+            <span class="app-detail-value">
+              <span class="audit-platform"><span class="audit-platform-dot" :class="`is-${detail.platform}`" aria-hidden="true" />{{ platformLabel(detail.platform) }}</span>
+            </span>
+          </div>
           <div class="app-detail-row"><span class="app-detail-label">{{ t('audit.detail.module') }}</span><span class="app-detail-value">{{ moduleLabel(detail.module) }}</span></div>
           <div class="app-detail-row">
             <span class="app-detail-label">{{ t('audit.detail.actionType') }}</span>
             <span class="app-detail-value"><a-tag :color="auditActionColor(detail.actionType)">{{ actionLabel(detail.actionType) }}</a-tag></span>
           </div>
-          <div class="app-detail-row"><span class="app-detail-label">{{ t('audit.detail.target') }}</span><span class="app-detail-value">{{ detail.targetType }} · {{ detail.targetName }}</span></div>
           <div class="app-detail-row"><span class="app-detail-label">{{ t('audit.detail.summary') }}</span><span class="app-detail-value">{{ detail.summary }}</span></div>
           <div class="app-detail-row">
             <span class="app-detail-label">{{ t('audit.detail.result') }}</span>
@@ -480,6 +570,36 @@ async function confirmExport() {
             </span>
           </div>
         </div>
+      </div>
+      <!-- 变更明细（PRD §5.5）：每个字段一行「字段名 + 修改前 → 修改后」，
+           多字段逐行排列、长值换行展示；超过 5 项默认折叠，可展开全部 -->
+      <div v-if="detail" class="audit-drawer-group audit-changes-group">
+        <div class="audit-changes-header">
+          <h4 class="audit-changes-title">{{ t('audit.detail.changesTitle', { count: detail.changes.length }) }}</h4>
+          <a-button
+            v-if="hiddenChangeCount > 0"
+            class="audit-changes-toggle"
+            type="text"
+            size="mini"
+            @click="changesExpanded = !changesExpanded"
+          >
+            {{ changesExpanded ? t('audit.detail.changesCollapse') : t('audit.detail.changesExpand', { count: detail.changes.length }) }}
+          </a-button>
+        </div>
+        <template v-if="detail.changes.length">
+          <p class="audit-changes-legend">{{ t('audit.detail.changesLegend') }}</p>
+          <ul class="audit-change-list" :aria-label="t('audit.columns.changes')">
+            <li v-for="(change, index) in visibleChanges" :key="`${detail.id}-${index}`" class="audit-change-row">
+              <span class="audit-change-field">{{ changeFieldLabel(change.field) }}</span>
+              <span class="audit-change-values">
+                <span class="audit-change-value is-before">{{ change.before ?? t('audit.detail.changesCellPlaceholder') }}</span>
+                <span class="audit-change-arrow" aria-hidden="true">→</span>
+                <span class="audit-change-value is-after">{{ change.after ?? t('audit.detail.changesCellPlaceholder') }}</span>
+              </span>
+            </li>
+          </ul>
+        </template>
+        <p v-else class="audit-changes-empty">{{ t('audit.detail.changesEmpty') }}</p>
       </div>
       <template #footer>
         <a-button class="app-btn-neutral" @click="drawerOpen = false">{{ t('audit.actions.close') }}</a-button>
@@ -532,12 +652,12 @@ async function confirmExport() {
 .audit-page :deep(.arco-table-container) { border: 0; }
 .audit-page :deep(.arco-table-th) { height: 44px; padding: 0 12px; border-bottom: 1px solid var(--app-divider); color: var(--color-text-1); background: var(--app-table-header); font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-body); line-height: var(--mt-ds-line-body); white-space: nowrap; text-align: left; }
 .audit-page :deep(.arco-table-td) { height: 52px; padding: 8px 12px; border-bottom: 1px solid var(--app-divider); background: var(--app-surface); font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-body); line-height: var(--mt-ds-line-body); white-space: nowrap; text-align: left; }
+/* 单元格内层由 th/td 统一给 12px 内边距；Arco 内层 .arco-table-cell 默认再加 16px，叠加后把表头插入符挤出列宽（证书列表同一处理） */
+.audit-page :deep(.arco-table-cell) { padding: 0; }
+/* 列名过长时先省略列名，插入符不换行、不溢出到相邻列，保证 8 列的升降序图标位置一致 */
+.audit-page :deep(.arco-table-th-title) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-page :deep(.arco-table-sorter) { flex: 0 0 auto; margin-left: 6px; }
 .audit-page :deep(.arco-table-tr:hover .arco-table-td) { background: var(--color-fill-1); }
-
-.audit-target { display: grid; gap: 2px; min-width: 0; line-height: 18px; }
-/* 对象名称/类型均单行省略：列宽收紧后长对象名不得溢出单元格 */
-.audit-target > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.audit-target small { color: var(--color-text-3); }
 
 /* 操作摘要：单行省略，完整内容走悬浮提示与详情抽屉（列宽无固定值，吸收剩余空间） */
 .audit-page :deep(.arco-table-td) .audit-summary { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -548,10 +668,40 @@ async function confirmExport() {
 .audit-result.is-failure { color: rgb(var(--danger-6)); }
 .audit-result.is-failure .audit-result-dot { background: rgb(var(--danger-6)); }
 
+/* 应用平台：语义色圆点 + 文案（颜色非唯一表达，圆点仅作辅助区分） */
+.audit-platform { display: inline-flex; align-items: center; gap: 6px; }
+.audit-platform-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-4); flex: none; }
+.audit-platform-dot.is-opendata { background: rgb(var(--primary-6)); }
+.audit-platform-dot.is-hmg { background: rgb(var(--arcoblue-6)); }
+.audit-platform-dot.is-ecoc { background: rgb(var(--gold-6)); }
+
+/* 变更明细徽标：行级只给数量，明细走详情抽屉 */
+.audit-changes-badge { flex: none; }
+.audit-changes-none { color: var(--color-text-4); }
+
 .audit-detail-role { margin-left: 8px; }
 
 /* 详情抽屉内容分组：白色卡片（灰画布由 global.css 的 .audit-drawer 规则提供） */
 .audit-drawer-group { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 2px; background: var(--app-surface); }
+
+/* 变更明细（PRD §5.5）：每字段一行「字段名 + 修改前 → 修改后」；
+   字段名置灰、新值主色，长值换行不截断，避免用户看不懂或读不全 */
+.audit-changes-group { gap: 8px; }
+.audit-changes-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.audit-changes-title { margin: 0; font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-body); color: var(--color-text-1); }
+/* 展开/收起：让 6～50 项的变更不把抽屉撑成流水账，默认只展示前 5 项 */
+.audit-changes-toggle { flex: none; height: 24px; padding: 0 4px; }
+.audit-changes-legend { margin: 0; font-size: var(--mt-ds-font-caption); line-height: var(--mt-ds-line-caption); color: var(--color-text-3); }
+.audit-change-list { display: flex; flex-direction: column; margin: 0; padding: 0; border-top: 1px solid var(--app-divider); list-style: none; }
+.audit-change-row { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--app-divider); font-size: var(--mt-ds-font-body); line-height: var(--mt-ds-line-body); }
+.audit-change-field { flex: 0 0 104px; color: var(--color-text-3); }
+/* 一行内先旧值后新值，允许换行：长邮箱 / 长备注不会被省略号吃掉 */
+.audit-change-values { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; }
+.audit-change-value { min-width: 0; overflow-wrap: anywhere; }
+.audit-change-value.is-before { color: var(--color-text-3); }
+.audit-change-value.is-after { color: var(--color-text-1); }
+.audit-change-arrow { color: var(--color-text-4); }
+.audit-changes-empty { margin: 0; font-size: var(--mt-ds-font-body); color: var(--color-text-3); }
 
 @media (max-width: 900px) {
   .audit-pagination { justify-content: flex-start; }

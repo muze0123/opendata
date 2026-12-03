@@ -10,7 +10,7 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import { useUserStore } from '../../user-management/stores/users';
 import { COUNTRY_CODES, validateVehicle, today } from '../data/validation';
 import { storeToRefs } from 'pinia';
-import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { useVehiclesStore } from '../stores/vehicles';
 import { usePartsStore } from '../../parts/stores/parts';
 import { computed, reactive, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
@@ -88,7 +88,13 @@ function protectRefresh(event: BeforeUnloadEvent) { if (editorDirty.value) { eve
 onMounted(() => window.addEventListener('beforeunload', protectRefresh));
 onBeforeUnmount(() => window.removeEventListener('beforeunload', protectRefresh));
 let leaveResolve: ((value: boolean) => void) | undefined;
-onBeforeRouteLeave(() => { if (!editorDirty.value) return true; discardVisible.value = true; return new Promise<boolean>(resolve => { leaveResolve = resolve; }); });
+function confirmEditorLeave() {
+  if (!editorDirty.value) return true;
+  discardVisible.value = true;
+  return new Promise<boolean>(resolve => { leaveResolve = resolve; });
+}
+onBeforeRouteLeave(confirmEditorLeave);
+onBeforeRouteUpdate(confirmEditorLeave);
 function resolveLeave(value: boolean) { discardVisible.value = false; leaveResolve?.(value); leaveResolve = undefined; }
 function partHref(part: VehiclePart) {
   const record = partsStore.rows.find(item => item.code === part.code);
@@ -100,6 +106,15 @@ function preparePart(part: VehiclePart) {
   try { cachePartDetail(snapshot); } catch { /* The detail route retains its unavailable state when storage is blocked. */ }
 }
 const selected = ref(['default']);
+async function selectDirectory(keys: (string | number)[], extra: { node?: TreeNodeData }) {
+  const key = extra.node?.key ?? keys[0];
+  if (key === undefined) return;
+  if (editor.value) {
+    const failure = await router.push('/vehicles');
+    if (failure) return;
+  }
+  selected.value = [String(key)];
+}
 const production = ref('production');
 const directorySearch = ref('');
 const query = ref('');
@@ -319,7 +334,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
         <a-tooltip :content="t('vehicles.levelsTitle')"><a-button class="directory-tool" :aria-label="t('vehicles.levelsTitle')" @click="openLevels"><template #icon><IconSettings :size="16" /></template></a-button></a-tooltip>
       </div>
       <a-input-search v-model="directorySearch" :placeholder="t('vehicles.searchDirectory')" :aria-label="t('vehicles.searchDirectory')" allow-clear />
-      <a-tree block-node v-model:selected-keys="selected" :data="tree" :default-expanded-keys="['brand', 'series', 'model']"  :filter-tree-node="filterNode"><template #extra="node"><a-tooltip v-if="canAddChild(node)" :content="t('vehicles.addChild')"><button type="button" class="directory-more" :aria-label="t('vehicles.addChild')" @click.stop="editDirectory(undefined, node)"><IconPlus :size="16" /></button></a-tooltip><a-dropdown :trigger="['hover', 'click']" position="br" popup-container="body" content-class="row-more-dropdown" arrow-class="row-more-arrow" show-arrow><button type="button" class="directory-more" :aria-label="t('vehicles.directoryActions')" @click.stop><IconMore :size="16" /></button><template #content><a-doption v-if="!canAddChild(node)" @click="editDirectory(node, undefined, true)">{{ t('vehicles.directoryDetail') }}</a-doption><a-doption @click="editDirectory(node)">{{ t('vehicles.edit') }}</a-doption><a-doption class="row-more-danger" @click="requestDelete(node)">{{ t('vehicles.delete') }}</a-doption></template></a-dropdown></template></a-tree>
+      <a-tree block-node :selected-keys="selected" @select="selectDirectory" :data="tree" :default-expanded-keys="['brand', 'series', 'model']"  :filter-tree-node="filterNode"><template #extra="node"><a-tooltip v-if="canAddChild(node)" :content="t('vehicles.addChild')"><button type="button" class="directory-more" :aria-label="t('vehicles.addChild')" @click.stop="editDirectory(undefined, node)"><IconPlus :size="16" /></button></a-tooltip><a-dropdown :trigger="['hover', 'click']" position="br" popup-container="body" content-class="row-more-dropdown" arrow-class="row-more-arrow" show-arrow><button type="button" class="directory-more" :aria-label="t('vehicles.directoryActions')" @click.stop><IconMore :size="16" /></button><template #content><a-doption v-if="!canAddChild(node)" @click="editDirectory(node, undefined, true)">{{ t('vehicles.directoryDetail') }}</a-doption><a-doption @click="editDirectory(node)">{{ t('vehicles.edit') }}</a-doption><a-doption class="row-more-danger" @click="requestDelete(node)">{{ t('vehicles.delete') }}</a-doption></template></a-dropdown></template></a-tree>
     </aside>
   <section v-if="editor" class="directory-editor">
     <header class="editor-header">
@@ -330,6 +345,12 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
           <span v-if="index < editorBreadcrumb.length - 1" class="crumb-sep">/</span>
         </template>
       </nav>
+    <div class="editor-actions">
+      <a-space>
+        <a-button @click="router.push('/vehicles')">{{ t('vehicles.cancel') }}</a-button>
+        <a-button type="primary" :disabled="editorLocked" @click="saveDirectory">{{ t(directoryTarget ? 'vehicles.save' : 'vehicles.confirm') }}</a-button>
+      </a-space>
+    </div>
     </header>
     <!-- 基本信息：DESIGN.md · Form field layout（标签在上、控件 500px、必填星号在左、全局冒号） -->
     <section class="editor-block">
@@ -370,12 +391,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
       <h3 class="parts-list-title">{{ t('vehicles.partListTitle') }}</h3>
       <a-table class="editor-part-table" row-key="code" v-model:selected-keys="directoryParts" :row-selection="{ type: 'checkbox', onlyCurrent: false }" :data="availableParts.map(part => ({ ...part, disabled: editorLocked }))" :columns="editorPartColumns" :pagination="{ pageSize: 10 }" />
     </section>
-    <footer class="editor-footer">
-      <a-space>
-        <a-button @click="router.push('/vehicles')">{{ t('vehicles.cancel') }}</a-button>
-        <a-button type="primary" :disabled="editorLocked" @click="saveDirectory">{{ t(directoryTarget ? 'vehicles.save' : 'vehicles.confirm') }}</a-button>
-      </a-space>
-    </footer>
+
     <ConfirmDialog :visible="discardVisible" :title="t('designSystem.unsavedChanges')" @update:visible="resolveLeave(false)" @confirm="resolveLeave(true)" />
   </section>
     <section v-else class="vehicle-content">
@@ -473,10 +489,10 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
    不留画布灰缝、不加圆角；栏内边距也按用户管理的左右卡片取值。 */
 /* Directory editor shares the approved form geometry; business state stays in this module. */
 .directory-editor { display: flex; flex-direction: column; gap: var(--mt-ds-space-3); padding: var(--mt-ds-space-4); min-width: 0; min-height: calc(100dvh - 104px); background: var(--app-surface); border-radius: var(--mt-ds-control-radius); }
-.editor-header { padding-bottom: var(--mt-ds-space-3); border-bottom: 1px solid var(--color-border-2); }
-.editor-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: var(--mt-ds-space-2); font-size: var(--mt-ds-font-body); line-height: var(--mt-ds-line-body); overflow-wrap: anywhere; }
+.editor-header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--mt-ds-space-3); padding-bottom: var(--mt-ds-space-3); border-bottom: 1px solid var(--color-border-2); }
+.editor-breadcrumb { flex: 1 1 320px; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--mt-ds-space-2); font-size: var(--mt-ds-font-body); line-height: var(--mt-ds-line-body); overflow-wrap: anywhere; }
 .editor-breadcrumb .crumb-link { color: var(--color-text-3); font-weight: 400; }
-.editor-breadcrumb .crumb-link:hover { color: var(--app-accent); }
+.editor-breadcrumb .crumb-link:hover { color: var(--app-accent); background: transparent; }
 .editor-breadcrumb .crumb-current { color: var(--color-text-1); font-weight: 400; }
 .editor-breadcrumb .crumb-sep { color: var(--color-text-3); }
 .editor-block { min-width: 0; padding: var(--mt-ds-space-3) 0; }
@@ -496,7 +512,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
 .parts-list-title { margin: 0 0 var(--mt-ds-space-3); font-size: var(--mt-ds-font-body); line-height: var(--mt-ds-line-body); font-weight: 400; color: var(--color-text-2); }
 .editor-part-table { min-width: 0; }
 .editor-part-table :deep(.arco-table-container) { overflow-x: auto; }
-.editor-footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; margin: auto calc(-1 * var(--mt-ds-space-4)) calc(-1 * var(--mt-ds-space-4)); padding: var(--mt-ds-space-3) 96px var(--mt-ds-space-3) var(--mt-ds-space-4); background: var(--app-surface); border-top: 1px solid var(--color-border-2); z-index: 2; }
+.editor-actions { flex: none; margin-left: auto; display: flex; justify-content: flex-end; }
 @media (max-width: 767px) {
   .parts-filter .vehicle-filter-unit { flex-basis: 100%; }
   .parts-filter .app-filter-control { width: 100%; }
@@ -517,7 +533,8 @@ h2 { font-size: 16px; line-height: 24px; margin: 0 auto 0 0; font-weight: 600; }
 .directory-panel :deep(.arco-tree) { margin-top: 16px; max-height: calc(100dvh - 240px); overflow: auto; }
 .directory-panel :deep(.arco-tree-node-title-text) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .directory-panel :deep(.arco-tree-node-extra) { margin-left: auto; display: flex; align-items: center; }
-.directory-panel :deep(.arco-tree-node:hover) { background: var(--color-fill-2); border-radius: 2px; }
+.directory-panel :deep(.arco-tree-node:hover) { background: transparent; }
+.directory-panel :deep(.arco-tree-node:hover .arco-tree-node-title-text) { color: var(--app-accent); cursor: pointer; }
 .directory-panel :deep(.arco-tree-node-title), .directory-panel :deep(.arco-tree-node-title:hover) { padding-right: 0; background: transparent; }
 .directory-panel :deep(.arco-tree-node-selected), .directory-panel :deep(.arco-tree-node-selected:hover) { background: var(--color-primary-light-1); color: var(--app-accent); }
 .directory-panel :deep(.arco-tree-node-selected .arco-tree-node-switcher), .directory-panel :deep(.arco-tree-node-selected .arco-tree-node-switcher-icon), .directory-panel :deep(.arco-tree-node-switcher:hover) { color: var(--app-accent); }
@@ -547,10 +564,11 @@ h2 { font-size: 16px; line-height: 24px; margin: 0 auto 0 0; font-weight: 600; }
 .vehicle-content :deep(.arco-table-td.arco-table-col-sorted) { background: transparent; }
 /* 首列（车型代号）：默认纯文本，hover/聚焦变主色，点击进入详情（DESIGN.md · 1016 车型列表细化） */
 .vehicle-content :deep(.cell-code) { cursor: pointer; color: var(--color-text-1); transition: color .15s; }
-/* 操作列：直显链接 + 「···」下拉（DESIGN.md · Row action overflow，2026-11-20 对齐零部件/法规） */
+/* 操作列：直显链接 + 「···」下拉（DESIGN.md · Row action overflow，2026-11-20 对齐零部件/法规）；
+   hover 不加下划线（DESIGN.md · Enterprise list presentation，2026-12-03 用户裁决），悬停反馈仅 Arco 默认表面 */
 .vehicle-row-actions { display: inline-flex; align-items: center; gap: 12px; }
 .vehicle-row-actions > a { color: var(--app-accent); font-weight: 400; text-decoration: none; }
-.vehicle-row-actions > a:hover { text-decoration: underline; }
+.vehicle-row-actions > a:hover { text-decoration: none; }
 .vehicle-row-more { display: inline-grid; width: 24px; height: 24px; padding: 0; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--color-text-3); cursor: pointer; }
 .vehicle-row-more:hover { background: var(--color-fill-1); color: var(--color-text-2); }
 .vehicle-row-more:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }

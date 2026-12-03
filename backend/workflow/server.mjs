@@ -1,3 +1,5 @@
+import { formFields } from './registry.mjs';
+import { platforms, validateBinding, assertUniqueBinding } from "./catalog.mjs";
 import { publishDefinition, synchronizeInstance } from "./warmflow.mjs";
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
@@ -7,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   builtins,
   validateDefinition,
+  normalizeFormContext,
   start,
   act,
   terminate,
@@ -40,8 +43,12 @@ const put = (kind, item) =>
   db
     .prepare("INSERT OR REPLACE INTO records VALUES (?,?,?)")
     .run(kind, item.id, JSON.stringify(item));
-for (const def of builtins())
-  if (!all("definition").some((d) => d.id === def.id)) put("definition", def);
+for (const def of builtins()) {
+  const existing = all("definition").find(item => item.id === def.id);
+  const binding = { platformCode: 'opendata', formCode: def.builtin === 'extension' ? 'activity-extension' : 'activity-risk' };
+  if (!existing) put("definition", { ...def, ...binding });
+  else if (!existing.platformCode && !existing.formCode) put("definition", { ...existing, ...binding });
+}
 const requireValue = (value, code = "basic") => {
   if (!value) throw new DomainError(code);
 };
@@ -83,6 +90,7 @@ function effects(instance) {
 // Retain materialized notification content from definitions created before
 // template management was retired. Historical template records remain untouched.
 function inlineMessageContent(definition) {
+  definition.formFields ??= formFields(definition);
   const visit = (nodes) => {
     for (const node of nodes) {
       if (node.message?.source === "template") {
@@ -111,6 +119,7 @@ export function dispatch(method, path, body, actor) {
       risks: all("risk"),
       messages: all("message"),
       dictionaries,
+      platforms,
       adapters: Object.fromEntries(
         ["email", "sms", "lims", "tara"].map((channel) => [
           channel,
@@ -118,9 +127,36 @@ export function dispatch(method, path, body, actor) {
         ]),
       ),
     };
+  if (resource === 'submissions' && method === 'POST' && !id) {
+    validateBinding(body);
+    requireValue(typeof body.requestId === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(body.requestId), 'basic');
+    const request = JSON.stringify({ platformCode:body.platformCode, formCode:body.formCode, context:body.context ?? {} });
+    const existing = db.prepare("SELECT data FROM records WHERE kind='submission' AND id=?").get(body.requestId);
+    if (existing) {
+      const saved = JSON.parse(existing.data);
+      requireValue(saved.request === request, 'conflict');
+      return saved;
+    }
+    const matches = all('definition').filter(item => item.enabled && item.platformCode === body.platformCode && item.formCode === body.formCode);
+    requireValue(matches.length <= 1, 'bindingConflict');
+    const instance = matches.length ? dispatch('POST', '/api/workflow/instances', {
+      definitionId:matches[0].id, platformCode:body.platformCode, formCode:body.formCode, context:body.context ?? {},
+    }, actor) : undefined;
+    const receipt = {
+      id:body.requestId, request, platformCode:body.platformCode, formCode:body.formCode,
+      status:instance?.status ?? 'completed',
+      approvalResult: !instance || instance.status === 'completed' ? 'approved' : 'pending',
+      approvalRequired:Boolean(instance), instance,
+      context:instance?.context ?? normalizeFormContext(formFields(body), body.context),
+      createdAt:new Date().toISOString(),
+    };
+    put('submission', receipt);
+    return receipt;
+  }
   if (resource === "definitions") {
     if (method === "POST" && !id) {
       validateDefinition({ ...body, nodes: [] }, false);
+      validateBinding(body);
       requireValue(
         !all("definition").some(
           (d) => d.name.toLowerCase() === body.name.trim().toLowerCase(),
@@ -132,6 +168,9 @@ export function dispatch(method, path, body, actor) {
         name: body.name.trim(),
         type: body.type,
         description: body.description,
+        platformCode: body.platformCode,
+        formCode: body.formCode,
+        formFields: formFields(body),
         enabled: false,
         revision: 1,
         nodes: [],
@@ -155,12 +194,19 @@ export function dispatch(method, path, body, actor) {
     if (method === "PUT") {
       requireValue(body.revision === d.revision, "conflict");
       if (operation === "status") {
-        if (body.enabled) validateDefinition(d);
+        if (body.enabled) {
+          validateDefinition(d);
+          validateBinding(d);
+          assertUniqueBinding(d, all('definition'));
+        }
         d.enabled = !!body.enabled;
       } else {
-        requireValue(!d.enabled, "locked");
+        requireValue(!d.enabled || d.builtin, "locked");
         requireValue(body.type === d.type, "locked");
+        body.formFields = formFields(body);
         validateDefinition(body);
+        validateBinding(body);
+        if (d.builtin) requireValue(body.platformCode === d.platformCode && body.formCode === d.formCode, 'locked');
         requireValue(
           !all("definition").some(
             (v) =>
@@ -193,6 +239,9 @@ export function dispatch(method, path, body, actor) {
         Object.assign(d, {
           name: body.name.trim(),
           description: body.description,
+          platformCode: body.platformCode,
+          formCode: body.formCode,
+          formFields: body.formFields,
           nodes: body.nodes,
         });
       }
@@ -203,7 +252,16 @@ export function dispatch(method, path, body, actor) {
   }
   if (resource === "instances") {
     if (method === "POST" && !id) {
-      const d = inlineMessageContent(get("definition", body.definitionId));
+      let definitionId = body.definitionId;
+      if (!definitionId) {
+        validateBinding(body);
+        const matches = all('definition').filter(item => item.enabled && item.platformCode === body.platformCode && item.formCode === body.formCode);
+        requireValue(matches.length === 1, matches.length ? 'bindingConflict' : 'noWorkflow');
+        definitionId = matches[0].id;
+      }
+      const d = inlineMessageContent(get("definition", definitionId));
+      validateBinding(d);
+      if (body.platformCode || body.formCode) requireValue(body.platformCode === d.platformCode && body.formCode === d.formCode, 'binding');
       const context = body.context ?? {};
       context.returnCount = 0;
       if (d.builtin) {
@@ -377,6 +435,11 @@ async function handleRequest(req, res) {
       if (req.method === "POST" && /^\/api\/workflow\/instances(?:\/[^/]+\/(?:action|withdraw|cancel))?$/.test(requestPath)) {
         await synchronizeInstance(before, result, body.action, body.taskId);
         put("instance", result);
+      }
+      if (req.method === 'POST' && requestPath === '/api/workflow/submissions' && result.instance && !result.instance.engineInstanceId) {
+        await synchronizeInstance(undefined, result.instance);
+        put('instance', result.instance);
+        put('submission', result);
       }
       // The standard launcher configures Warm-Flow. Legacy isolated unit tests
       // can still exercise the business repository without a Java process.

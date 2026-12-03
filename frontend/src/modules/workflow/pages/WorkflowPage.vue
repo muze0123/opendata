@@ -22,6 +22,7 @@ import {
   IconRight,
 } from "@arco-design/web-vue/es/icon";
 import FlowCanvas from "../components/FlowCanvas.vue";
+import BusinessBindingFields from "../components/BusinessBindingFields.vue";
 import NodeConfig from "../components/NodeConfig.vue";
 import ConditionEditor from "../components/ConditionEditor.vue";
 import ColumnSettingsPopover from "../../../shared/components/ColumnSettingsPopover.vue";
@@ -38,13 +39,14 @@ import {
 import { nodeLabel, typeLabel } from "../labels";
 import { useUserStore } from "../../user-management/stores/users";
 import { roles } from "../../user-management/data/users";
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute(),
   router = useRouter(),
   users = useUserStore();
 const base = "/settings/workflow";
 const data = ref<Bootstrap>({
   definitions: [],
+  platforms: [],
   dictionaries: {},
 });
 const loading = ref(false),
@@ -52,9 +54,13 @@ const loading = ref(false),
   loadError = ref("");
 const mode = computed(() => String(route.params.mode ?? "list"));
 const readOnly = computed(
-  () => mode.value === "detail" || !!draft.value?.enabled,
+  () => mode.value === "detail" || (!!draft.value?.enabled && !draft.value?.builtin),
 );
 const draft = ref<Definition>();
+const conditionFields = computed(() => {
+  const registered = data.value.platforms.find(platform => platform.code === draft.value?.platformCode)?.forms.find(form => form.code === draft.value?.formCode)?.fields;
+  return mode.value === 'detail' ? draft.value?.formFields ?? registered ?? [] : registered ?? draft.value?.formFields ?? [];
+});
 const baseline = ref("");
 const dirty = computed(
   () => !!draft.value && JSON.stringify(draft.value) !== baseline.value,
@@ -63,6 +69,8 @@ const missing = computed(() => !!route.params.id && !draft.value);
 const history = ref<string[]>([]),
   historyIndex = ref(-1);
 const filters = reactive({
+  platformCode: String(route.query.platformCode ?? ""),
+  formCode: String(route.query.formCode ?? ""),
   name: String(route.query.name ?? ""),
   type: String(route.query.type ?? ""),
   status: String(route.query.status ?? ""),
@@ -73,7 +81,7 @@ const current = ref(1),
 const columnState = ref<
   { key: string; visible: boolean; disabled?: boolean }[]
 >(
-  ["name", "description", "type", "enabled"].map((key) => ({
+  ["name", "type", "platformCode", "formCode", "description", "enabled"].map((key) => ({
     key,
     visible: true,
     disabled: key === "name",
@@ -94,7 +102,9 @@ const columns = computed(() => freezeEdgeColumns([
           ? 240
           : c.key === "enabled"
             ? 120
-            : c.key === "type"
+            : ["platformCode", "formCode"].includes(c.key)
+              ? 180
+              : c.key === "type"
               ? 160
               : undefined,
       ellipsis: true,
@@ -109,7 +119,7 @@ const columns = computed(() => freezeEdgeColumns([
 ]));
 const filterSettings = ref(false);
 const filterState = ref(
-  ["name", "type", "status"].map((key) => ({ key, visible: true })),
+  ["name", "platformCode", "formCode", "type", "status"].map((key) => ({ key, visible: key !== "formCode" })),
 );
 const filterItems = computed(() =>
   filterState.value.map((item) => ({
@@ -141,6 +151,8 @@ const records = computed(() =>
       d.name
         .toLowerCase()
         .includes(String(route.query.name ?? "").toLowerCase()) &&
+      (!route.query.platformCode || d.platformCode === route.query.platformCode) &&
+      (!route.query.formCode || d.formCode === route.query.formCode) &&
       (!route.query.type || d.type === route.query.type) &&
       (!route.query.status || String(d.enabled) === route.query.status),
   ),
@@ -159,6 +171,8 @@ const createOpen = ref(false),
     name: "",
     type: "" as "" | "normal" | "project",
     description: "",
+    platformCode: "",
+    formCode: "",
   }),
   submitted = ref(false);
 const nameInput = ref<{ focus: () => void }>();
@@ -201,6 +215,8 @@ function init() {
 watch(
   () => route.fullPath,
   () => {
+    filters.platformCode = String(route.query.platformCode ?? "");
+    filters.formCode = String(route.query.formCode ?? "");
     filters.name = String(route.query.name ?? "");
     filters.type = String(route.query.type ?? "");
     filters.status = String(route.query.status ?? "");
@@ -224,12 +240,12 @@ function undo(delta: number) {
   draft.value = JSON.parse(history.value[i]);
 }
 function search(reset = false) {
-  if (reset) Object.assign(filters, { name: "", type: "", status: "" });
+  if (reset) Object.assign(filters, { name: "", platformCode: "", formCode: "", type: "", status: "" });
   void router.replace({ path: base, query: { ...filters, page: 1 } });
 }
 async function create() {
   submitted.value = true;
-  if (!createForm.name.trim() || !createForm.type) {
+  if (!createForm.name.trim() || !createForm.type || !createForm.platformCode || !createForm.formCode) {
     nameInput.value?.focus();
     return;
   }
@@ -407,6 +423,9 @@ const actorOptions = computed(() => [
     .filter((u) => u.enabled)
     .map((u) => ({ id: u.id, name: u.name })),
 ]);
+function catalogName(item: { name: string; nameEn?: string }) { return locale.value === 'en-US' ? item.nameEn || item.name : item.name; }
+function platformName(code?: string) { const platform = data.value.platforms.find(item => item.code === code); return platform ? catalogName(platform) : code || t('workflow.bindingPending'); }
+function formName(platformCode?: string, code?: string) { const form = data.value.platforms.find(item => item.code === platformCode)?.forms.find(item => item.code === code); return form ? catalogName(form) : code || t('workflow.bindingPending'); }
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 </script>
 <template>
@@ -432,10 +451,16 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
                 v-model="filters.name"
                 class="app-filter-control"
                 :aria-label="t('workflow.name')"
-                :max-length="20"
+                :max-length="50"
                 allow-clear
                 :placeholder="t('workflow.input')"
               />
+              <a-select v-else-if="item.key === 'platformCode'" v-model="filters.platformCode" class="app-filter-control" allow-search :aria-label="t('workflow.platformCode')" @change="filters.formCode = ''">
+                <a-option value="">{{ t('workflow.every') }}</a-option><a-option v-for="platform in data.platforms" :key="platform.code" :value="platform.code">{{ catalogName(platform) }}</a-option>
+              </a-select>
+              <a-select v-else-if="item.key === 'formCode'" v-model="filters.formCode" class="app-filter-control" allow-search :disabled="!filters.platformCode" :aria-label="t('workflow.formCode')">
+                <a-option value="">{{ t('workflow.every') }}</a-option><a-option v-for="form in data.platforms.find(platform => platform.code === filters.platformCode)?.forms ?? []" :key="form.code" :value="form.code">{{ catalogName(form) }}</a-option>
+              </a-select>
               <a-select
                 v-else-if="item.key === 'type'"
                 id="workflow-filter-type"
@@ -473,9 +498,9 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
               v-model:visible="filterSettings"
               :items="filterItems"
               :default-items="
-                ['name', 'type', 'status'].map((key) => ({
+                ['name', 'platformCode', 'formCode', 'type', 'status'].map((key) => ({
                   key,
-                  visible: true,
+                  visible: key !== 'formCode',
                   label: t(`workflow.${key === 'status' ? 'enabled' : key}`),
                 }))
               "
@@ -499,6 +524,8 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
                   createForm.name = '';
                   createForm.type = '';
                   createForm.description = '';
+                  createForm.platformCode = '';
+                  createForm.formCode = '';
                   submitted = false;
                   createOpen = true;
                 "
@@ -507,7 +534,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
                   v-model:visible="settings"
                   :items="columnItems"
                   :default-items="
-                    ['name', 'description', 'type', 'enabled'].map((key) => ({
+                    ['name', 'type', 'platformCode', 'formCode', 'description', 'enabled'].map((key) => ({
                       key,
                       label: t(`workflow.${key}`),
                       visible: true,
@@ -533,7 +560,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
               :pagination="false"
               :bordered="false"
               size="large"
-              :scroll="{ x: 900 }"
+              :scroll="{ x: 1280 }"
               row-key="id"
               ><template #name="{ record }"
                 ><router-link
@@ -547,6 +574,8 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
                 <a-tag v-if="record.builtin" size="small">{{
                   t("workflow.builtin")
                 }}</a-tag></template
+              ><template #platformCode="{ record }">{{ platformName(record.platformCode) }}</template
+              ><template #formCode="{ record }">{{ formName(record.platformCode, record.formCode) }}</template
               ><template #description="{ record }">{{
                 record.builtin ? t("workflow.lockedHelp") : record.description
               }}</template
@@ -557,8 +586,6 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
                 ><a-switch
                   :model-value="record.enabled"
                   :disabled="busy"
-                  :checked-text="t('workflow.on')"
-                  :unchecked-text="t('workflow.off')"
                   :aria-label="t('workflow.enabled')"
                   @change="toggle(record, $event)" /></template
               ><template #operations="{ record }"
@@ -571,7 +598,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
                       })
                     "
                     >{{ t("workflow.detail") }}</a-link
-                  ><template v-if="!record.enabled"
+                  ><template v-if="!record.enabled && !record.builtin"
                     ><a-link
                       @click="
                         router.push({
@@ -687,8 +714,8 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
         }
       "
       :ok-loading="busy"
-      ><a-form :model="createForm" layout="vertical"
-        ><a-form-item required
+      ><a-form :model="createForm" layout="vertical">
+        <a-form-item required
           :validate-status="
             submitted && !createForm.name.trim() ? 'error' : undefined
           "
@@ -703,7 +730,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
             :aria-label="t('workflow.name')"
             ref="nameInput"
             v-model="createForm.name"
-            :max-length="20"
+            :max-length="50"
             show-word-limit
             :placeholder="t('workflow.input')" /></a-form-item
         ><a-form-item required
@@ -720,8 +747,9 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
             ><a-option value="project">{{
               typeLabel(t, "project")
             }}</a-option></a-select
-          ></a-form-item
-        ><a-form-item
+          ></a-form-item>
+        <BusinessBindingFields stacked v-model:platform-code="createForm.platformCode" v-model:form-code="createForm.formCode" :platforms="data.platforms" :submitted="submitted" />
+        <a-form-item
           ><template #label
             ><span class="app-field-label">{{
               t("workflow.description")
@@ -776,6 +804,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
           :group="selectedBranch.condition"
           :type="draft!.type"
           :dictionaries="data.dictionaries"
+          :fields="conditionFields"
           :readonly="readOnly"
         />
       </section>

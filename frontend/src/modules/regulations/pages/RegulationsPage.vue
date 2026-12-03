@@ -153,9 +153,16 @@ function rowActions(status: Regulation['status']): RowAction[] {
   if (status === 'reviewing' && perspective.value === 'approver') return ['detail', 'approve', 'delete'];
   return ROW_ACTIONS[status];
 }
-/** 撤回：审批中 → 已撤回（提交人视角） */
+/** 撤回二次确认目标（DESIGN.md · Confirmation dialogs）：点击行操作只打开确认弹窗，确认后才写状态 */
+const withdrawTarget = ref<Regulation>();
 function withdrawRow(row: Regulation) {
+  withdrawTarget.value = row;
+}
+function confirmWithdraw() {
+  const row = withdrawTarget.value;
+  if (!row) return;
   row.status = 'withdrawn';
+  withdrawTarget.value = undefined;
   Message.success(t('regulations.withdrawn'));
 }
 let exit: (() => void) | undefined;
@@ -190,7 +197,10 @@ function onCountryDisabledClick() { if (!form.region) Message.info(t('regulation
 function open(value: typeof mode.value, row?: Regulation) {
   if (row && (value === 'detail' || value === 'review')) { void router.push({ name: 'regulation-detail', params: { id: row.id }, query: value === 'review' ? { review: '1' } : {} }); return; }
   mode.value = value; error.value = ''; decision.value = 'approve';
-  Object.assign(form, row ? structuredClone({ ...row, attachments: [...row.attachments] }) : { id: `LAW-${String(rows.value.length + 1).padStart(4,'0')}`, code: '', name: '', region: '', country: '', date: new Date().toISOString().slice(0,10), creator: '张三', updater: '张三', updatedAt: new Date().toISOString().slice(0,10), version: '', status: 'submitting', note: '', attachments: [], opinion: '' });
+  // 编辑回填不能使用 structuredClone：行对象是响应式代理，且附件带有 File，
+  // structuredClone 会抛 DataCloneError（点击「编辑」无反应的根因）。
+  // 改为浅拷贝字段 + 逐项复制附件对象；File 保持引用共享（File 不可变，与上传路径一致）。
+  Object.assign(form, row ? { ...row, attachments: row.attachments.map(item => ({ ...item })) } : { id: `LAW-${String(rows.value.length + 1).padStart(4,'0')}`, code: '', name: '', region: '', country: '', date: new Date().toISOString().slice(0,10), creator: '张三', updater: '张三', updatedAt: new Date().toISOString().slice(0,10), version: '', status: 'submitting', note: '', attachments: [], opinion: '' });
   baseline.value = JSON.stringify(form); visible.value = true;
 }
 function close() {
@@ -424,6 +434,7 @@ async function submitImport() {
       <template #footer><a-space><a-button class="app-btn-neutral" @click="close">{{ t('regulations.cancel') }}</a-button><a-button v-if="editable" class="app-btn-neutral" @click="saveDraft">{{ t('regulations.saveDraft') }}</a-button><a-button v-if="mode !== 'detail'" type="primary" @click="submit">{{ t(editable ? 'regulations.submit' : 'regulations.save') }}</a-button></a-space></template>
     </a-drawer>
     <ConfirmDialog :visible="Boolean(deleteTarget)" :title="t('regulations.deleteTitle', { name: deleteTarget?.name ?? '' })" :description="t('regulations.deleteDescription')" @update:visible="deleteTarget = $event ? deleteTarget : undefined" @confirm="removeRegulation" />
+    <ConfirmDialog :visible="Boolean(withdrawTarget)" icon="question" :title="t('regulations.withdrawTitle', { name: withdrawTarget?.name ?? '' })" :description="t('regulations.withdrawDescription')" :ok-text="t('regulations.withdraw')" @update:visible="withdrawTarget = $event ? withdrawTarget : undefined" @confirm="confirmWithdraw" />
     <ConfirmDialog :visible="discard" @update:visible="discard = $event; if (!$event) cancelExit?.()" :title="t('designSystem.unsavedChanges')" @confirm="discard = false; exit?.()" />
     <a-drawer class="app-import-drawer" :visible="importOpen" :width="'min(560px, 100vw)'" :title="t('batchImport.title')" :mask-closable="!transferring" :esc-to-close="!transferring" :closable="!transferring" @cancel="!transferring && (importOpen = false)">
       <div class="app-import-block">

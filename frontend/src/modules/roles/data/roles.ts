@@ -4,19 +4,35 @@ import { roles } from '../../user-management/data/users';
 import { useUserStore } from '../../user-management/stores/users';
 
 export const ACTION_CODES = ['view', 'create', 'edit', 'delete', 'import', 'export'] as const;
-export const MODULE_CODES = ['home', 'tasks', 'data', 'settings', 'users', 'roles', 'audit', 'workspace', 'projects'] as const;
-export interface PermissionRow { id: string; group: typeof MODULE_CODES[number]; page: typeof MODULE_CODES[number]; actions: readonly typeof ACTION_CODES[number][] }
-export interface PermissionApp { id: string; name: string; enabled: boolean; rows: PermissionRow[] }
+export const MODULE_CODES = [
+  // OpenData 本系统一级功能
+  'home', 'tasks', 'vehicles', 'settings',
+  // 子应用平台一级功能（HMG / ECOC / BDD）
+  'hmg', 'ecoc', 'bdd',
+] as const;
+export interface PermissionRow { id: string; group: typeof MODULE_CODES[number]; page: string; actions: readonly typeof ACTION_CODES[number][] }
+export interface PermissionApp { id: string; enabled: boolean; rows: PermissionRow[] }
 // Local deployment fixture; replace with the customer's approved entitlement/permission contract.
+// 目录口径（2026-12-03 用户二次裁决）：权限 Tab 应用平台为 OpenData / HMG / ECOC / BDD；应用名与功能名经 roleManagement.apps/modules 文案本地化。
 export const apps: PermissionApp[] = [
-  { id: 'tianshu', name: '天枢', enabled: true, rows: [
-    { id: 'home', group: 'home', page: 'home', actions: ['view'] },
-    { id: 'tasks', group: 'tasks', page: 'tasks', actions: ['view', 'create', 'export'] },
-    { id: 'data', group: 'data', page: 'data', actions: ACTION_CODES },
-    ...(['users', 'roles', 'audit'] as const).map(page => ({ id: page, group: 'settings' as const, page, actions: page === 'audit' ? ['view', 'export'] as const : ACTION_CODES })),
-  ] },
-  ...['TARA', 'CSMS'].map(id => ({ id, name: id, enabled: true, rows: [{ id: `${id}-projects`, group: 'workspace' as const, page: 'projects' as const, actions: ACTION_CODES }] })),
-  { id: 'LIMS', name: 'LIMS', enabled: false, rows: [] },
+  {
+    id: 'opendata', enabled: true, rows: [
+      { id: 'home', group: 'home', page: 'home', actions: ['view'] },
+      { id: 'tasks', group: 'tasks', page: 'tasks', actions: ['view', 'create', 'edit', 'export'] },
+      { id: 'vehicles', group: 'vehicles', page: 'vehicles', actions: ACTION_CODES },
+      ...([
+        ['users', 'users'], ['departments', 'departments'], ['roles', 'roles'], ['workflow', 'workflow'],
+        ['third-party', 'thirdParty'], ['audit', 'audit'], ['version-history', 'versionHistory'], ['account', 'account'],
+      ] as const).map(([id, page]) => ({ id, group: 'settings' as const, page, actions: id === 'audit' ? ['view', 'export'] as const : id === 'account' || id === 'version-history' ? ['view'] as const : ACTION_CODES })),
+    ],
+  },
+  ...(['hmg', 'ecoc', 'bdd'] as const).map(id => ({
+    id, enabled: true, rows: [
+      { id: `${id}-workspace`, group: id as typeof MODULE_CODES[number], page: 'workspace', actions: ACTION_CODES },
+      { id: `${id}-projects`, group: id as typeof MODULE_CODES[number], page: 'projects', actions: ACTION_CODES },
+    ],
+  })),
+  { id: 'lims', enabled: false, rows: [] },
 ];
 export const enabledApps = apps.filter(app => app.enabled);
 export const permissionIds = enabledApps.flatMap(app => app.rows.flatMap(row => row.actions.map(action => `${app.id}.${row.id}.${action}`)));

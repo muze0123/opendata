@@ -11,7 +11,7 @@
 3. ../contracts/tasks/03-platform-contract.md
 4. ../contracts/tasks/openapi.json 与 task-event.schema.json
 
-API 支持三级关联的业务任务接收、租户范围查询、分页、办理和操作记录。平台实际事件接收端仍待联调，HTTP 适配器对缺少配置、错误回执与失败响应均保留待发事件。
+API 支持三级关联的业务任务接收、租户范围查询、分页、处理和操作记录。平台实际事件接收端仍待联调，HTTP 适配器对缺少配置、错误回执与失败响应均保留待发事件。
 
 ## 构建与验证
 
@@ -57,7 +57,7 @@ curl -X POST http://127.0.0.1:4320/api/opendata/v1/tasks \
 
 ## 实现边界
 
-本期提供任务基础闭环与平台联调基础。文件上传、主数据、消息通知、用户目录、转交和审批编排执行在对应服务契约明确后接入。前端业务任务列表和详情已连接本服务，支持查询、分页、处理记录与状态办理；原平台主任务页面与既有流程服务继续使用原入口。平台统一登录仍待接入。Flyway 迁移只作用于新业务 PostgreSQL 数据库。
+本期提供任务基础闭环与平台联调基础。文件上传、主数据、消息通知、用户目录、转交和审批编排执行在对应服务契约明确后接入。前端业务任务列表和详情已连接本服务，支持查询、分页、处理记录查询与任务状态更新；原平台主任务页面与既有流程服务继续使用原入口。平台统一登录仍待接入。Flyway 迁移只作用于新业务 PostgreSQL 数据库。
 
 ## 2026-11-20 验证记录
 
@@ -71,7 +71,7 @@ curl -X POST http://127.0.0.1:4320/api/opendata/v1/tasks \
 
 工程根目录运行 `pnpm dev:business` 可联合启动本机 PostgreSQL、业务服务与前端。开发令牌由启动脚本生成并保留在服务进程环境中，Vite 在服务端代理请求，浏览器仅持有现有前端登录入口的开发会话。OPENDATA_DEV_TENANT / OPENDATA_DEV_USER 默认为 local-tenant / alice，和 API 调试身份保持一致。
 
-业务任务入口为 `/tasks/business`，详情为 `/tasks/business/:id`。关键词和状态筛选、分页保存在路由查询参数中。办理按当前版本提交，发生冲突时刷新任务；请求结果未知时保留幂等键以便安全重试。
+业务任务入口为 `/tasks/business`，详情为 `/tasks/business/:id`。关键词和状态筛选、分页保存在路由查询参数中。处理按当前版本提交，发生冲突时刷新任务；请求结果未知时保留幂等键以便安全重试。
 
 运行 `pnpm test:business`，在独立临时 PostgreSQL 数据库和随机空闲端口验证浏览器到数据库的实际流程。测试不会导入现有任务数据或清空开发数据库。生产构建与 preview 不注入本地开发令牌。
 
@@ -82,3 +82,47 @@ curl -X POST http://127.0.0.1:4320/api/opendata/v1/tasks \
 - 修复共享分页下拉框的原生 label 重复触发问题。共享组件浏览器 DOM / 样式 / 交互检查 75 项通过（`pnpm --dir frontend design:browser --no-screenshots`）。默认截图基线比较未通过，当前截图与既有基线有差异，本期保留原基线，未自动覆盖。
 - 共享设计文件只读同步检查发现 HMG 的现有差异，以及合规自评旧路径不可用；本期后端联调未向其他项目写入文件。
 - 真实平台 JWT / 接收端及生产统一登录仍待配置；Docker 容器运行仍待可用环境验证。
+
+### 流程配置的业务表单绑定
+
+流程服务 `GET /api/workflow/bootstrap` 返回 `platforms` 注册目录。定义创建及停用后的编辑必须提交目录内匹配的 `platformCode`、`formCode`；同一组合仅允许一条启用流程。运行中的实例保留发起时的定义快照，不受后续配置调整影响。历史未绑定定义显示待配置，补全绑定后才能启用或发起。
+
+| 应用平台 | platformCode | 业务表单 | formCode |
+| --- | --- | --- | --- |
+| HMG | hmg | 证书管理 | certificate-management |
+| HMG | hmg | 任务填写模版 | task-fill-template |
+| HMG | hmg | 文档导出模版 | document-export-template |
+| ECOC | ecoc | 整单审核 | whole-order-review |
+| ECOC | ecoc | VIN逐车审核 | vin-review |
+
+ECOC 两项依据已有审核业务登记，签署和上传作为后续处理环节，不单独登记审批表单。注册目录可通过 `WORKFLOW_CATALOG_FILE` 指向 JSON 数组扩展，结构为 `[{"code":"平台编码","name":"平台名称","forms":[{"code":"表单编码","name":"表单名称"}]}]`。编码属于此流程服务的接入契约；子应用需在业务提交时实际调用发起接口，登记目录本身不代表子应用已完成接入。
+
+发起接口支持 `POST /api/workflow/instances` 携带 `{ "platformCode": "hmg", "formCode": "certificate-management", "context": {} }`，自动匹配唯一启用定义；没有启用定义返回 `noWorkflow`。也可指定 `definitionId`，同时传入绑定字段时必须与定义完全匹配。内置延期及风险流程固定绑定 OpenData 对应表单。
+
+### 业务字段分支条件
+
+表单目录的每个 `forms[].fields` 返回稳定字段编码、名称、类型，以及适用的必填标记、长度、数字范围/精度和枚举选项。字段来源为对应应用记录模型；ECOC 逐车审核目录使用项目已有的 2026-09-28 IVI XSD 提取的非重复标量字段（`schemas/ecoc-vin.json`），整单审核仅提供任务字段，不进行 VIN 汇总判断。重复表格、附件和富文本不直接进行标量比较，需由应用提供明确的可比较字段契约后再登记。
+
+条件字段保存为 `form.<字段编码>`，例如 `form.type` 或 `form.CocDataGroup.VehicleIdentificationNumber`。枚举保存选项编码；数字、布尔值提交原生 JSON 类型；日期为 `YYYY-MM-DD`。发起时在 `context.formData` 中提交字段值，例如：
+
+```json
+{
+  "platformCode": "hmg",
+  "formCode": "task-fill-template",
+  "context": { "formData": { "type": "vehicle", "name": "车型基础配置填写模版" } }
+}
+```
+
+带点的 eCOC 字段编码可以使用扁平键，也可以按对应路径提交嵌套对象；实例会规范化为扁平字段键。缺失值只匹配“为空”，不会自动满足其他比较。引擎校验已登记字段的值类型，业务表单本身的完整性/必填校验仍由提交应用负责。保存定义时由服务端读取注册目录并存入 `formFields` 快照，客户端不能覆盖元数据；运行实例保留定义和提交值快照。各类型仅开放适用运算符，原有流程字段保持兼容；Warm-Flow 使用同一条件模型编译表达式。内置流程无论启用与否均可编辑审核节点的指派/审批方式，节点结构仍锁定，在途实例保持原版本。
+
+### 业务提交的可选审批规则
+
+业务表单统一调用 `POST /api/workflow/submissions`，传入 `requestId`、`platformCode`、`formCode`、`context.formData`。任务中心创建已改为这一入口，用户不再选择流程。
+
+- 同一平台和表单只有一条启用定义可生效；启用操作在 Warm-Flow 发布成功后才提交本地事务。分流由该定义内部的条件节点处理。
+- 提交时没有生效定义（包括只存在停用配置）时，持久化免审批回执，返回 `status=completed`、`approvalResult=approved`、`approvalRequired=false`，不创建审批实例。
+- 有唯一生效定义时，服务端在同一事务内选择当前版本并启动实例，返回 `instance` 及其定义快照；后续更新不会重写旧实例。
+- 多个生效定义返回 `bindingConflict`，不会免审批；目录/网络/引擎故障也不会当作“未配置”放行。
+- 相同 `requestId` 与相同内容重试复用原回执，即使流程配置已改变，也不会再次选择版本或重复启动实例。相同键提交不同内容返回 `conflict`。
+
+`/instances` 仍用于显式发起已有流程，无匹配定义时继续返回 `noWorkflow`；业务表单使用 `/submissions` 执行可选审批策略。回执和引擎实例已持久化；任务中心展示记录仍沿用当前前端数据源，并非 `/tasks/business` 的 Java 业务任务数据源。

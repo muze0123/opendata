@@ -187,6 +187,7 @@ function launchApp(id: string) {
 
   <a-modal
     v-model:visible="activateDeniedVisible"
+    modal-class="app-secondary-confirmation"
     :title="t('overview.activateDeniedTitle')"
     :ok-text="t('overview.gotIt')"
     :hide-cancel="true"

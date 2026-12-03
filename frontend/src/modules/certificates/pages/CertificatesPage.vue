@@ -197,7 +197,8 @@ async function exportData() {
 .settings-trigger { display: inline-grid; width: 32px; height: 32px; padding: 0; place-items: center; }
 .row-actions { display: flex; align-items: center; gap: var(--mt-ds-space-3); white-space: nowrap; }
 .row-action, .identity-link { padding: 0; border: 0; background: transparent; color: var(--app-color-primary); font: inherit; font-weight: var(--mt-ds-weight-body); cursor: pointer; }
-.row-action:hover { text-decoration: underline; }
+/* hover 不加下划线（DESIGN.md · Enterprise list presentation，2026-12-03 用户裁决） */
+.row-action:hover { text-decoration: none; }
 .identity-link { color: var(--color-text-1); }
 .identity-link:hover, .identity-link:focus-visible { color: var(--app-color-primary); }
 .row-action:focus-visible, .identity-link:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }

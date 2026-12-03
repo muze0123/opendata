@@ -903,3 +903,8 @@ body .arco-tabs-nav-type-line .arco-tabs-tab-active:hover {
   color: rgb(var(--primary-6));
   font-weight: 500;
 }
+
+/* 二次确认中带原因输入框或独立提示标题的常规字重。 */
+.arco-modal.app-secondary-confirmation .arco-modal-header .arco-modal-title {
+  font-weight: var(--mt-ds-weight-body);
+}

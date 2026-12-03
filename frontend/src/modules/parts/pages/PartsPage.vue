@@ -6,7 +6,7 @@ import { storeToRefs } from 'pinia';
 import { Message, type FormInstance } from '@arco-design/web-vue';
 import { IconClose, IconFile, IconFilePdf, IconEye, IconLeft, IconUpload, IconDownload, IconFolder, IconFilter, IconMore, IconPlus, IconRefresh, IconSearch, IconSettings } from '@arco-design/web-vue/es/icon';
 import AttachmentPreview from '../components/AttachmentPreview.vue';
-import RichValue from '../components/RichValue.vue';
+import BrandItemsEditor from '../components/BrandItemsEditor.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import ColumnSettingsPopover, { type ColumnSettingsItem } from '../../../shared/components/ColumnSettingsPopover.vue';
 import { freezeEdgeColumns } from '../../../shared/tableColumns';
@@ -20,13 +20,12 @@ import { exportParts, importParts, partsTemplateBlob, PART_SHEET_FIELDS } from '
 import { cachePartDetail, readPartDetail } from '../data/detailSnapshot';
 import { useTaskCenterStore } from '../../task-center/stores/taskCenter';
 import { regulationRows } from '../../regulations/data/regulations';
-import { safeRichHtml, richHasContent } from '../utils/richText';
 import {
-  CURRENT_USER, PART_STATUSES, partTimeline, seedPart, taskTime,
-  emptyPart, type Part, type PartAttachment, type Segment, type PartStatus,
+  CURRENT_USER, PART_STATUSES, brandHasContent, brandText, emptyBrandItem, partTimeline, seedPart, taskTime,
+  emptyPart, toBrandItems, type BrandItem, type Part, type PartAttachment, type Segment, type PartStatus,
 } from '../data/parts';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const taskCenter = useTaskCenterStore();
 const route = useRoute();
 const router = useRouter();
@@ -173,7 +172,12 @@ function onColumnSettingsChanged(next: ColumnSettingsItem[]) {
   columnSettings.value = next.map(item => ({ key: item.key as ColumnKey, visible: item.visible, disabled: item.key === 'code' }));
 }
 
-const regulationOptions = computed(() => regulationRows.value.map(row => ({ value: row.code, label: `${row.code} ${row.name}` })));
+/** 法规编号选项：左侧编号 + 名称，版本号紧随名称右侧（2026-12-03 用户裁决，不再推至整行右缘）。 */
+const regulationOptions = computed(() => regulationRows.value.map(row => ({
+  value: row.code,
+  label: `${row.code} ${row.name}`,
+  version: row.version,
+})));
 const regulationNameOptions = computed(() => [...new Set(regulationRows.value.map(row => row.name))].map(name => ({ value: name, label: name })));
 const filtered = computed(() => rows.value.filter(row =>
   (!applied.value.keyword || row.code.toLowerCase().includes(applied.value.keyword.toLowerCase()) || row.name.toLowerCase().includes(applied.value.keyword.toLowerCase())) &&
@@ -185,7 +189,7 @@ const filtered = computed(() => rows.value.filter(row =>
   (!applied.value.certificateVersion || row.certificateVersion.toLowerCase().includes(applied.value.certificateVersion.toLowerCase())) &&
   within(applied.value.issueDates, row.issueDate) &&
   (!applied.value.model || row.model.toLowerCase().includes(applied.value.model.toLowerCase())) &&
-  (!applied.value.brand || row.brand.toLowerCase().includes(applied.value.brand.toLowerCase())) &&
+  (!applied.value.brand || brandText(row.brand).toLowerCase().includes(applied.value.brand.toLowerCase())) &&
   (!applied.value.creator || row.creator === applied.value.creator) &&
   within(applied.value.createdDates, row.createdAt.slice(0, 10)) &&
   (!applied.value.updater || row.updater === applied.value.updater) &&
@@ -193,8 +197,29 @@ const filtered = computed(() => rows.value.filter(row =>
 ));
 const page = ref(1);
 const pageSize = ref(10);
+/* ---------------------------------------- 列排序（所有字段升/降序，2026-12-03 用户裁决） */
+/** 排序在过滤后、分页前的数据层完成；Arco 列 sorter:true 只负责图标与方向（DESIGN.md · Table 排序条款）。 */
+const sortField = ref<ColumnKey>();
+const sortDirection = ref<'ascend' | 'descend' | ''>('');
+/** 各列的排序取值：商标用 brandText 摘要，状态用本地化标签，日期时间保持字符串序（YYYY-MM-DD 与 sv-SE 格式天然可比较）。 */
+function sortValue(row: Part, key: ColumnKey): string {
+  if (key === 'brand') return brandText(row.brand);
+  if (key === 'status') return statusLabel(row.status);
+  return String(row[key] ?? '');
+}
+const sorted = computed(() => {
+  const key = sortField.value;
+  if (!key || !sortDirection.value) return filtered.value;
+  const collator = new Intl.Collator(locale.value, { numeric: true, sensitivity: 'base' });
+  return [...filtered.value].sort((a, b) => collator.compare(sortValue(a, key), sortValue(b, key)) * (sortDirection.value === 'ascend' ? 1 : -1));
+});
+function changeSort(field: string, direction: string) {
+  sortField.value = field as ColumnKey;
+  sortDirection.value = direction === 'ascend' || direction === 'descend' ? direction : '';
+  page.value = 1;
+}
 const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)));
-const pagedRows = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
+const pagedRows = computed(() => sorted.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
 watch([filtered, pageSize], () => { if (page.value > totalPages.value) page.value = totalPages.value; });
 function applyFilters() { applied.value = JSON.parse(JSON.stringify(query)); page.value = 1; }
 function resetFilters() {
@@ -218,15 +243,19 @@ const columns = computed(() => freezeEdgeColumns([
     dataIndex: item.key,
     slotName: item.key === 'status' ? 'status' : item.key === 'brand' ? 'brand' : undefined,
     width: item.key === 'code' ? 170 : 150,
+    sortable: { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[], sorter: true, sortOrder: sortField.value === item.key ? sortDirection.value : undefined },
+    ellipsis: true,
+    tooltip: true,
   })),
   { title: t('parts.actions'), dataIndex: 'actions', slotName: 'actions', width: 180 },
 ]));
-/** 商标为富文本 HTML，列表单元格只显示去标签纯文本摘要。 */
-function brandText(html: string): string {
-  const host = document.createElement('div');
-  host.innerHTML = html || '';
-  return (host.textContent || '').replace(/\s+/g, ' ').trim();
-}
+/** 列设置隐藏当前排序列时同步清除排序状态，避免「看不见的列仍在排序」（与法规页同规则）。 */
+watch(columnSettings, next => {
+  if (sortField.value && !next.some(item => item.key === sortField.value && item.visible)) {
+    sortField.value = undefined;
+    sortDirection.value = '';
+  }
+});
 const horizontalWidth = computed(() => columns.value.reduce((total, column) => total + Number(column.width ?? 0), 0));
 
 /* ---------------------------------------- 新增 / 编辑抽屉 */
@@ -237,7 +266,11 @@ const variable = ref('');
 const snapshot = ref('');
 function formState() {
   return JSON.stringify({
-    form: { ...form, certificateFile: form.certificateFile?.name },
+    form: {
+      ...form,
+      certificateFile: form.certificateFile?.name,
+      brand: form.brand.map(item => ({ ...item, image: item.image?.name })),
+    },
     variable: variable.value,
   });
 }
@@ -251,6 +284,8 @@ function open(row?: Part) {
   // 附件必须显式赋值：Object.assign 不覆盖 absent 键（新增会带出旧文件）；
   // 且 JSON 克隆会把 File 变成 {}，编辑时需从源行浅拷贝恢复。
   form.certificateFile = source.certificateFile ? { ...source.certificateFile } : undefined;
+  // 商标行同样需从源记录恢复文件引用，并兼容旧富文本字符串。
+  form.brand = toBrandItems(source.brand);
   variable.value = '';
   snapshot.value = formState();
   drawer.value = true;
@@ -258,7 +293,7 @@ function open(row?: Part) {
 }
 /**
  * 抽屉字段顺序（2026-11-23 用户裁决）：
- * 编号（独立逻辑）→ 法规编号 → 名称 → 商标(富文本) → 型号 → 证书编号 → 版本号 →
+ * 编号（独立逻辑）→ 法规编号 → 名称 → 商标(结构化表格) → 型号 → 证书编号 → 版本号 →
  * 签发日期 → 签发机构 → 认证机构 → 有效期至 → 零部件证书(纯上传) → 版本说明。
  */
 const DETAIL_FIELDS = ['regulationCode', 'name', 'brand', 'model', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil'] as const;
@@ -269,11 +304,10 @@ const fieldRules = computed(() => Object.fromEntries(requiredFields.map(field =>
 ]])));
 const rules = computed(() => ({
   ...fieldRules.value,
-  // 商标富文本必填（2026-11-23 用户裁决）：值为 HTML，空编辑器也会产出 <p><br></p>，
-  // 用 richHasContent 白名单判定真实内容；required:true 仅负责渲染 Arco 必填星号。
+  // 商标必填：至少一行有名称文本或已上传图片；required:true 仅负责渲染 Arco 必填星号。
   brand: [
     { required: true, message: t('parts.required') },
-    { validator: (value: string, callback: (error?: string) => void) => callback(richHasContent(value ?? '') ? undefined : t('parts.required')) },
+    { validator: (value: BrandItem[], callback: (error?: string) => void) => callback(brandHasContent(value) ? undefined : t('parts.required')) },
   ],
   // 附件必传：required:true 让 Arco 渲染必填星号，validator 兜住「有 name 无 file」等边界。
   certificateFile: [
@@ -303,6 +337,18 @@ function previewUrl(attachment?: PartAttachment) {
   // 刷新后 localStorage 只留文件名（File 不可序列化），此时不给 URL 而是由调用方提示。
   if (!attachment?.file || typeof attachment.file !== 'object' || !(attachment.file instanceof Blob)) return '';
   return URL.createObjectURL(attachment.file);
+}
+const brandUrlCache = new WeakMap<Blob, string>();
+const brandUrls: string[] = [];
+function brandImageUrl(item: BrandItem): string {
+  const file = item.image?.file;
+  if (!(file instanceof Blob)) return '';
+  const cached = brandUrlCache.get(file);
+  if (cached) return cached;
+  const url = URL.createObjectURL(file);
+  brandUrlCache.set(file, url);
+  brandUrls.push(url);
+  return url;
 }
 const previewedAttachment = ref<PartAttachment>();
 function previewAttachment(attachment?: PartAttachment) {
@@ -376,6 +422,11 @@ async function save(draft = false) {
   // JSON 克隆会把 File 变成 {}，附件必须从 form 按浅拷贝恢复，
   // 否则详情页预览/下载拿到的 file 不是 Blob，createObjectURL 直接抛错。
   base.certificateFile = form.certificateFile ? { ...form.certificateFile } : undefined;
+  // 商标图片文件同样不能经 JSON 克隆，按行索引从活动表单恢复引用。
+  base.brand = form.brand.map((item, index) => {
+    const live = form.brand[index]?.image;
+    return { ...item, image: live ? { ...live } : undefined };
+  });
   // 状态流转：保存草稿 → 待提交；提交 → 审批中（进入审批阶段）。
   const record = seedPart({
     ...base,
@@ -402,11 +453,18 @@ function remove() {
   if (index >= 0) rows.value.splice(index, 1);
   deleting.value = undefined;
 }
-/** 复制功能已按 2026-11-23 用户裁决移除。 */
+/** 撤回二次确认目标（2026-12-03 用户裁决，同法规页逻辑）：点击行操作只打开确认弹窗，确认后才写状态。 */
+const withdrawTarget = ref<Part>();
 function withdraw(row: Part) {
+  withdrawTarget.value = row;
+}
+function confirmWithdraw() {
+  const row = withdrawTarget.value;
+  if (!row) return;
   row.status = 'withdrawn';
   row.events.push({ id: crypto.randomUUID(), action: 'withdraw', actor: CURRENT_USER, time: taskTime() });
   cachePartDetail(row);
+  withdrawTarget.value = undefined;
   Message.success(t('parts.withdrawn'));
 }
 
@@ -495,7 +553,10 @@ function priorityLabel(code: string) { return t(`parts.projectPriorities.${code}
 /* ---------------------------------------- 离开确认 */
 function beforeUnload(event: BeforeUnloadEvent) { if (dirty.value) event.preventDefault(); }
 window.addEventListener('beforeunload', beforeUnload);
-onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', beforeUnload);
+  brandUrls.forEach(url => URL.revokeObjectURL(url));
+});
 onBeforeRouteLeave((_to, _from, next) => { if (!dirty.value) next(); else { pendingLeave.value = allow => next(allow); discard.value = true; } });
 watch(discard, value => { if (!value) { pendingLeave.value?.(false); pendingLeave.value = undefined; } });
 function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pendingLeave.value = undefined; discard.value = false; }
@@ -514,18 +575,20 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
         </template>
       </AppDetailHeader>
       <template v-if="detail">
+        <!-- 区块头统一 block-header：标题下 1px 分隔线（DESIGN.md · 详情子页面内容区块头，同证书/法规详情） -->
         <section class="region">
-          <div class="block-title"><h3>{{ t('parts.basic') }}</h3></div>
+          <header class="block-header">
+            <h3>{{ t('parts.basic') }}</h3>
+            <!-- 状态 Tag 属于业务内容区标题（DESIGN.md · Detail sub-page breadcrumb colors） -->
+            <AppStatusTag :role="statusTag(detail.status)" :label="statusLabel(detail.status)" />
+          </header>
           <!-- 基本信息：与证书/法规详情一致的 app-detail-list 三列布局（标签值同行、16px 栅栏） -->
           <dl class="app-detail-list part-basic-fields">
-            <div v-for="field in ['code', 'name', 'certificateStatus', 'regulationCode', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil', 'model', 'creator', 'createdAt', 'updater', 'updatedAt'] as const" :key="field" class="app-detail-row">
-              <dt class="app-detail-label">{{ t(field === 'certificateStatus' ? 'parts.certificateStatus' : `parts.${field}`) }}</dt>
-              <dd class="app-detail-value">
-                <AppStatusTag v-if="field === 'certificateStatus'" :role="statusTag(detail.status)" :label="statusLabel(detail.status)" />
-                <template v-else>{{ detail[field] || '—' }}</template>
-              </dd>
+            <div v-for="field in ['code', 'name', 'regulationCode', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil', 'model', 'creator', 'createdAt', 'updater', 'updatedAt'] as const" :key="field" class="app-detail-row">
+              <dt class="app-detail-label">{{ t(`parts.${field}`) }}</dt>
+              <dd class="app-detail-value">{{ detail[field] || '—' }}</dd>
             </div>
-            <!-- 零部件证书：纯附件（预览/下载）；商标：富文本安全渲染。 -->
+            <!-- 零部件证书：纯附件（预览/下载）；商标：结构化行（名称/图片）逐行展示。 -->
             <div class="app-detail-row">
               <dt class="app-detail-label">{{ t('parts.certificate') }}</dt>
               <dd class="app-detail-value">
@@ -542,7 +605,16 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
             <div class="app-detail-row">
               <dt class="app-detail-label">{{ t('parts.brand') }}</dt>
               <dd class="app-detail-value">
-                <div v-if="detail.brand" class="part-brand-rich" v-html="safeRichHtml(detail.brand)" />
+                <div v-if="brandText(detail.brand)" class="part-brand-preview">
+                  <div v-for="item in toBrandItems(detail.brand)" :key="item.id" class="part-brand-preview-row">
+                    <span class="part-brand-preview-type">{{ t(item.type === 'image' ? 'parts.brandType.image' : 'parts.brandType.name') }}</span>
+                    <span v-if="item.type === 'image'" class="part-brand-preview-value">
+                      <img v-if="brandImageUrl(item)" :src="brandImageUrl(item)" :alt="item.image?.name || ''" class="part-brand-preview-img" />
+                      {{ item.image?.name || t('parts.fileUnavailable') }}
+                    </span>
+                    <span v-else class="part-brand-preview-value">{{ item.value }}</span>
+                  </div>
+                </div>
                 <span v-else>—</span>
               </dd>
             </div>
@@ -555,7 +627,7 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
         -->
 
         <section class="region">
-          <h3>{{ t('parts.relatedTasks') }}</h3>
+          <header class="block-header"><h3>{{ t('parts.relatedTasks') }}</h3></header>
           <a-table :columns="taskColumns" :data="detail.relatedTasks ?? []" :pagination="false" :bordered="false" :scroll="{ x: 1150 }" row-key="id">
             <template #priority="{ record }">{{ priorityLabel(record.priority) }}</template>
             <template #status="{ record }"><AppStatusTag :role="statusTag(record.status)" :label="statusLabel(record.status)" /></template>
@@ -565,7 +637,7 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
         </section>
 
         <section class="region" :aria-label="t('parts.timeline')">
-          <h3>{{ t('parts.timeline') }}</h3>
+          <header class="block-header"><h3>{{ t('parts.timeline') }}</h3></header>
           <a-empty v-if="!timeline.length" :description="t('parts.noTimeline')" />
           <a-timeline v-else class="processing-timeline">
             <a-timeline-item v-for="event in timeline" :key="event.id">
@@ -619,7 +691,7 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
               <a-tooltip :content="t('parts.columnSettings')"><a-button class="app-btn-neutral parts-icon-button" :aria-label="t('parts.columnSettings')"><IconSettings :size="16" /></a-button></a-tooltip>
             </ColumnSettingsPopover>
         </div>
-        <a-table class="parts-table" :columns="columns" :data="pagedRows" row-key="id" :bordered="false" :stripe="false" :pagination="false" :scroll="{ x: horizontalWidth }">
+        <a-table class="parts-table" @sorter-change="changeSort" :columns="columns" :data="pagedRows" row-key="id" :bordered="false" :stripe="false" :pagination="false" :scroll="{ x: horizontalWidth }">
           <template #status="{ record }"><AppStatusTag :role="statusTag(record.status)" :label="statusLabel(record.status)" /></template>
           <template #brand="{ record }">{{ brandText(record.brand) || '—' }}</template>
           <template #actions="{ record }">
@@ -658,15 +730,25 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
           </div>
         </a-form-item>
 
-        <a-form-item v-for="field in DETAIL_FIELDS" :key="field" :field="field">
+        <a-form-item v-for="field in DETAIL_FIELDS" :key="field" :field="field" :validate-trigger="field === 'brand' ? [] : ['change']">
           <!-- 必填星号由 Arco rules 的 required 自动渲染，此处不再手动加星号（避免双星号）。 -->
-          <template #label><span class="app-field-label">{{ t(`parts.${field}`) }}</span></template>
-          <a-select v-if="field === 'regulationCode'" v-model="form.regulationCode" :options="regulationOptions" show-search :placeholder="t('parts.inputPlaceholder.regulationCode')" />
-          <!-- 商标：富文本（2026-11-23 用户裁决，去掉上传与输入框） -->
-          <RichValue v-else-if="field === 'brand'" v-model="form.brand" :label="t('parts.brand')" input-id="part-brand-editor" />
+          <template #label>
+            <span class="app-field-label">{{ t(`parts.${field}`) }}</span>
+            <span v-if="field === 'brand'" class="part-brand-hint">{{ t('parts.brandHint') }}</span>
+          </template>
+          <a-select v-if="field === 'regulationCode'" v-model="form.regulationCode" :options="regulationOptions" allow-search :placeholder="t('parts.inputPlaceholder.regulationCode')">
+            <template #option="{ data }">
+              <div class="part-regulation-option">
+                <span class="part-regulation-option-name">{{ data.label }}</span>
+                <span class="part-regulation-option-version">{{ data.version }}</span>
+              </div>
+            </template>
+          </a-select>
+          <!-- 商标：结构化表格（2026-12-03 用户裁决，替代富文本） -->
+          <BrandItemsEditor v-else-if="field === 'brand'" v-model="form.brand" :label="t('parts.brand')" @update:model-value="formRef?.clearValidate('brand')" />
           <a-date-picker v-else-if="field === 'issueDate'" v-model="form.issueDate" :placeholder="t('parts.inputPlaceholder.issueDate')" class="part-full-control" />
           <a-date-picker v-else-if="field === 'validUntil'" v-model="form.validUntil" :placeholder="t('parts.inputPlaceholder.validUntil')" class="part-full-control" />
-          <a-input v-else v-model="form[field]" :max-length="field === 'certificateVersion' ? 20 : 100" show-word-limit :placeholder="t(`parts.inputPlaceholder.${field}`)" />
+          <a-input v-else v-model="form[field]" :max-length="100" show-word-limit :placeholder="t(`parts.inputPlaceholder.${field}`)" />
         </a-form-item>
 
         <!-- 零部件证书：纯附件上传（2026-11-23 用户裁决，去掉输入框；交互不变：png/pdf/word、1 个、≤20MB）。位于有效期至之后、版本说明之前。 -->
@@ -735,6 +817,8 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
     <ConfirmDialog v-model:visible="ruleDiscard" :title="t('designSystem.unsavedChanges')" @confirm="discardRule" />
     <ConfirmDialog v-model:visible="discard" :title="t('designSystem.unsavedChanges')" @confirm="confirmDiscard" />
     <ConfirmDialog :visible="!!deleting" :title="t('parts.confirmDeleteNamed', { name: deleting?.name ?? '' })" :description="t('parts.deleteCaution')" @update:visible="deleting = undefined" @confirm="remove" />
+    <!-- 撤回二次确认（同法规页：question 图标 + 点名记录，取消/X/Esc/遮罩不写状态） -->
+    <ConfirmDialog :visible="Boolean(withdrawTarget)" icon="question" :title="t('parts.withdrawTitle', { name: withdrawTarget?.name ?? '' })" :description="t('parts.withdrawDescription')" :ok-text="t('parts.withdraw')" @update:visible="withdrawTarget = $event ? withdrawTarget : undefined" @confirm="confirmWithdraw" />
 
     <!-- 批量导入抽屉 -->
     <a-drawer class="app-import-drawer" :visible="importOpen" :width="'min(560px, 100vw)'" :title="t('batchImport.title')" :mask-closable="!transferBusy" :esc-to-close="!transferBusy" :closable="!transferBusy" @cancel="!transferBusy && (importOpen = false)">
@@ -776,6 +860,13 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 .part-form :deep(.arco-form-item-label) { margin-bottom: 4px; padding: 0; }
 .part-form :deep(.arco-input-wrapper), .part-form :deep(.arco-select-view), .part-form :deep(.arco-picker), .part-form :deep(.arco-textarea-wrapper) { width: 100%; }
 .part-full-control { width: 100%; }
+/* 法规编号下拉项：编号 + 名称居左，版本号贴近所在内容区右缘（2026-12-03 用户裁决）。 */
+.part-regulation-option { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+/* 名称撑满剩余空间、过长省略；版本号 flex:none 固定在内容区最右侧。 */
+.part-regulation-option-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-regulation-option-version { flex: none; color: var(--color-text-3); white-space: nowrap; }
+/* 下拉渲染在 body 弹层中，scoped 样式够不到 .arco-select-option-content；全局兜底让插槽内容撑满选项行。 */
+:global(.arco-select-dropdown .arco-select-option-content) { width: 100%; }
 .part-required { margin-right: 4px; color: rgb(var(--danger-6)); font-size: 14px; line-height: 22px; }
 .parts-drawer-footer { display: flex; justify-content: flex-end; gap: 12px; }
 .part-code-editor { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; min-width: 0; }
@@ -802,10 +893,12 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 .part-file-input { width: 100%; max-width: 320px; background: var(--app-surface); }
 .part-file-actions { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; overflow-wrap: anywhere; }
 .part-file-name { overflow-wrap: anywhere; min-width: 0; }
-.part-brand-rich { overflow-wrap: anywhere; overflow-x: auto; max-width: 100%; }
-.part-brand-rich :deep(img) { max-width: 100%; height: auto; }
-.part-brand-rich :deep(table) { border-collapse: collapse; }
-.part-brand-rich :deep(td), .part-brand-rich :deep(th) { border: 1px solid var(--app-divider); padding: var(--mt-ds-space-2); }
+.part-brand-hint { margin-left: 8px; color: var(--color-text-3); font-size: 12px; line-height: 20px; }
+.part-brand-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.part-brand-preview-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.part-brand-preview-type { flex: none; color: var(--color-text-3); }
+.part-brand-preview-value { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.part-brand-preview-img { flex: none; width: 32px; height: 32px; object-fit: cover; border: 1px solid var(--app-control-border); border-radius: var(--mt-ds-control-radius); }
 /* 基本信息：与证书详情一致的三列栅栏（16px gap），行内标签值 baseline 对齐 */
 .part-basic-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--mt-ds-space-4); margin: 0; text-align: left; }
 .part-basic-fields .app-detail-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--mt-ds-space-2); min-width: 0; }
@@ -825,9 +918,10 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 /* 关联任务表内【详情】等链接（2026-11-20 用户裁决）：保持主色但不加下划线，hover 也不加。 */
 .parts-detail-page .region a { text-decoration: none; }
 .parts-detail-page .region a:hover { text-decoration: none; }
-.block-title { display: flex; align-items: center; gap: var(--mt-ds-space-2); margin: 0 0 16px; }
-.block-title h3 { margin: 0; }
-.detail-status { flex: none; }
+/* 区块头（同证书/法规详情契约，2026-12-03 用户裁决）：标题下 1px 分隔线，
+   标题底→线 8px（吸收行高余量）、线→内容 12px；右侧可放区块级内容（状态 Tag 等）。 */
+.parts-detail-page .block-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--mt-ds-space-3); margin-bottom: var(--mt-ds-space-3); padding-bottom: var(--mt-ds-space-2); border-bottom: 1px solid var(--app-divider); }
+.parts-detail-page .block-header h3 { margin: 0; }
 .timeline-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--mt-ds-space-4); }
 .timeline-heading time { color: var(--color-text-3); }
 .processing-timeline p { margin: var(--mt-ds-space-2) 0 0; line-height: var(--mt-ds-line-body); overflow-wrap: anywhere; }
@@ -854,7 +948,8 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 .parts-list :deep(.arco-link), .parts-list :deep(.arco-tag) { font-weight: var(--mt-ds-weight-body); }
 .parts-row-actions { display: inline-flex; align-items: center; gap: var(--mt-ds-space-3); }
 .parts-row-actions > a { color: var(--app-accent); font-weight: var(--mt-ds-weight-body); text-decoration: none; }
-.parts-row-actions > a:hover { text-decoration: underline; }
+/* hover 不加下划线（DESIGN.md · Enterprise list presentation，2026-12-03 用户裁决） */
+.parts-row-actions > a:hover { text-decoration: none; }
 .parts-row-more { display: inline-grid; width: 24px; height: 24px; padding: 0; place-items: center; border: 0; border-radius: var(--mt-ds-control-radius); background: transparent; color: var(--color-text-3); cursor: pointer; }
 .parts-row-more:hover { background: var(--color-fill-1); color: var(--color-text-2); }
 .parts-row-more:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }

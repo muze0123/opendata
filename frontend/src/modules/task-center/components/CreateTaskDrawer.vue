@@ -1,32 +1,27 @@
 <script setup lang="ts">
 /**
- * 新建任务抽屉：1:1 复刻「功能数据安全合规自评」项目的 CreateTaskDrawer。
- * 任务名称（必填 ≤50，全局唯一）/ 任务描述（≤200）/ 优先级单选（默认中）/
- * 截止时间（到日）/ 附件（≤5 个、单文件 ≤20MB、Word/Excel/PDF/PNG/JPEG）/
- * 流程配置（必选，选中后展示缩略流程预览 + 编辑流程配置入口）。
- * 确定 → 任务进入列表且状态为待处理；取消 → 关闭抽屉不保存；脏表单离开需确认。
- * 差异仅在数据层：创建动作写入本平台 taskRecords，编排选项来自 data/orchestrations。
- * copySource 保留参考实现的「复制」预填能力，由宿主按需传入 TaskRecord。
+ * 新建任务填写业务字段，提交时自动解析当前平台/表单绑定。
+ * 无生效流程则直接完成；流程解析失败保留输入并允许重试。
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { Message, type FileItem } from '@arco-design/web-vue';
-import { IconEdit } from '@arco-design/web-vue/es/icon';
 import { useI18n } from 'vue-i18n';
-import { TASK_ORCHESTRATIONS } from '../data/orchestrations';
 import { createTaskFromDrawer, currentTaskUser, taskRecords, type TaskPriority, type TaskRecord } from '../data/tasks';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 
 const visible = defineModel<boolean>('visible', { required: true });
-const emit = defineEmits<{ created: []; editOrchestration: [orchestrationId: string] }>();
+const emit = defineEmits<{ created: [] }>();
 const props = withDefaults(defineProps<{ copySource?: TaskRecord | null }>(), { copySource: null });
 const { t } = useI18n({ useScope: 'global' });
 
 const saving = ref(false);
 const formRef = ref<{ validate: () => Promise<unknown>; scrollToField: (field: string) => void } | null>(null);
 const form = reactive({
-  taskName: '', taskDescription: '', priority: 'medium' as TaskPriority, deadline: '', orchestrationId: '',
+  taskName: '', taskDescription: '', priority: 'medium' as TaskPriority, deadline: '',
 });
 const initial = ref('');
+const requestId = ref('');
+const lastSubmission = ref('');
 const dirty = computed(() => JSON.stringify({ ...form }) !== initial.value);
 /** 脏表单关闭抽屉时的放弃确认（全站统一文案 designSystem.unsavedChanges）。 */
 const discardVisible = ref(false);
@@ -38,27 +33,24 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const ACCEPTED_EXTENSIONS = ['.doc', '.docx', '.xls', '.xlsx', '.pdf', '.png', '.jpg', '.jpeg'];
 const fileItems = ref<FileItem[]>([]);
 
-const orchestrationOptions = computed(() => TASK_ORCHESTRATIONS.map((item) => ({ value: item.id, label: item.name })));
-const selectedOrchestration = computed(() => TASK_ORCHESTRATIONS.find((item) => item.id === form.orchestrationId) ?? null);
-
 const rules = computed(() => ({
   taskName: [
     { required: true, message: t('taskCreate.nameRequired') },
 
   ],
-  orchestrationId: [{ required: true, message: t('taskCreate.orchestrationRequired') }],
 }));
 
 /** 复制源的附件尺寸：FileItem 不携带 size，旁路记录供落库时回填 */
 const copiedSizes = ref<Map<string, number>>(new Map());
 
 function resetForm() {
+  requestId.value = crypto.randomUUID();
+  lastSubmission.value = '';
   const src = props.copySource;
   form.taskName = src ? `${src.name}（副本）` : '';
   form.taskDescription = src?.description ?? '';
   form.priority = src?.priority ?? 'medium';
   form.deadline = src?.deadline ?? '';
-  form.orchestrationId = src?.orchestrationId ?? '';
   copiedSizes.value = new Map();
   fileItems.value = (src?.attachments ?? []).map((item, index) => {
     const uid = `copy-${index}`;
@@ -97,13 +89,6 @@ function removeFile(uid: string | number) {
   fileItems.value = fileItems.value.filter((item) => item.uid !== uid);
 }
 
-/** 编辑流程配置：由宿主决定跳转或提示，抽屉侧保持参考实现的事件与引导反馈 */
-function editOrchestration() {
-  if (!form.orchestrationId) return;
-  emit('editOrchestration', form.orchestrationId);
-  Message.info(t('taskCreate.orchestrationTodo'));
-}
-
 async function confirmCreate() {
   if (saving.value) return;
   let errors: unknown = null;
@@ -119,22 +104,27 @@ async function confirmCreate() {
   }
   saving.value = true;
   try {
-    createTaskFromDrawer({
+    const input = {
       taskName: form.taskName.trim(),
       ...(form.taskDescription.trim() ? { taskDescription: form.taskDescription.trim() } : {}),
       priority: form.priority,
       ...(form.deadline ? { deadline: form.deadline } : {}),
-      orchestrationId: form.orchestrationId,
       ...(fileItems.value.length ? {
         attachments: fileItems.value.map((item) => ({
           name: item.file?.name ?? item.name ?? '',
           size: item.file?.size ?? copiedSizes.value.get(String(item.uid)) ?? 0,
         })),
       } : {}),
-    });
+    };
+    const fingerprint = JSON.stringify(input);
+    if (lastSubmission.value !== fingerprint) requestId.value = crypto.randomUUID();
+    lastSubmission.value = fingerprint;
+    await createTaskFromDrawer({ ...input, requestId: requestId.value });
     Message.success(t('taskCreate.success', { user: currentTaskUser }));
     emit('created');
     visible.value = false;
+  } catch {
+    Message.error(t('taskCreateResolve'));
   } finally {
     saving.value = false;
   }
@@ -236,34 +226,6 @@ function cancelCreate() {
         </a-form-item>
       </div>
 
-      <!-- 区块B 流程配置：选择后按所选流程的审批节点展示缩略预览 -->
-      <div class="task-drawer-group">
-        <h2 class="task-section-heading">{{ t('taskCreate.sectionOrchestration') }}</h2>
-        <a-form-item field="orchestrationId" required hide-label class="task-orchestration-item">
-          <a-select
-            v-model="form.orchestrationId"
-            :placeholder="t('taskCreate.orchestrationPlaceholder')"
-            :options="orchestrationOptions"
-            allow-clear
-          />
-          <!-- 缩略流程预览：节点卡片（头部=节点名，主体=审批人说明），审核节点橙色强调，节点间竖向连接线 -->
-          <div v-if="selectedOrchestration" class="task-flow">
-            <div class="task-flow-nodes">
-              <template v-for="(node, index) in selectedOrchestration.nodes" :key="index">
-                <div v-if="index > 0" class="task-flow-connector" aria-hidden="true"></div>
-                <div class="task-flow-node" :class="`is-${node.kind}`">
-                  <p class="task-flow-header">{{ node.label }}</p>
-                  <p class="task-flow-detail">{{ node.detail }}</p>
-                </div>
-              </template>
-            </div>
-            <button class="task-flow-edit" type="button" @click="editOrchestration">
-              <IconEdit :size="14" aria-hidden="true" />
-              <span>{{ t('taskCreate.editOrchestration') }}</span>
-            </button>
-          </div>
-        </a-form-item>
-      </div>
     </a-form>
 
     <template #footer>

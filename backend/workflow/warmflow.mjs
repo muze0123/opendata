@@ -3,14 +3,15 @@ import { validateDefinition, DomainError } from './engine.mjs';
 const quoted = (value) => `'${String(value).replaceAll("'", "''")}'`;
 function condition(tree) {
   if (tree.children) return `(${tree.children.map(condition).join(tree.logic === 'and' ? ' and ' : ' or ')})`;
-  const field = `#${tree.field}`;
-  if (tree.operator === 'empty') return `${field} == null`;
-  if (tree.operator === 'notEmpty') return `${field} != null`;
-  const value = typeof tree.value === 'number' ? tree.value : quoted(tree.value);
+  const field = tree.field.startsWith('form.') ? `#formData[${quoted(tree.field.slice(5))}]` : `#${tree.field}`;
+  if (tree.operator === 'empty') return `(${field} == null or ${field} == '')`;
+  if (tree.operator === 'notEmpty') return `(${field} != null and ${field} != '')`;
+  const value = ['number','boolean'].includes(typeof tree.value) ? tree.value : quoted(tree.value);
   if (['in', 'notIn'].includes(tree.operator)) {
     const comparisons = tree.value.map(v => `${field} == ${quoted(v)}`).join(' or ');
     return `(${field} != null and ${tree.operator === 'notIn' ? '!' : ''}(${comparisons}))`;
   }
+  if (['contains','notContains'].includes(tree.operator)) return `(${field} != null and ${tree.operator === 'notContains' ? '!' : ''}${field}.contains(${value}))`;
   const operator = { eq: '==', ne: '!=', gt: '>', gte: '>=', lt: '<', lte: '<=' }[tree.operator];
   return `(${field} != null and ${field} ${operator} ${value})`;
 }

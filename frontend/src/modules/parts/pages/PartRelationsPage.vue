@@ -8,7 +8,7 @@ import AppDetailList from '../../../design/components/AppDetailList.vue';
 import AppPagination from '../../../design/components/AppPagination.vue';
 import AppStatusTag from '../../../design/components/AppStatusTag.vue';
 import { statusRole } from '../../../shared/status';
-import { partTimeline, type PartStatus } from '../data/parts';
+import { brandText, partTimeline, type PartStatus } from '../data/parts';
 
 const route = useRoute();
 const { t } = useI18n();
@@ -25,7 +25,7 @@ const partFields = computed(() => {
   const record = part.value;
   if (!record) return [];
   return ['code', 'name', 'regulationCode', 'certificate', 'certificateNo', 'certificateVersion', 'issueDate', 'model', 'brand', 'versionNote'].map(key => ({
-    key, label: t(`parts.${key}`), value: String(record[key as keyof typeof record] || '—'),
+    key, label: t(`parts.${key}`), value: key === 'brand' ? (brandText(record.brand) || '—') : String(record[key as keyof typeof record] || '—'),
   }));
 });
 function statusLabel(status: PartStatus | '') { return status ? t(`parts.statuses.${status}`) : t('parts.draft'); }
@@ -51,7 +51,7 @@ const columns = computed(() => [
     />
     <template v-if="route.params.taskId">
       <section class="relations-region">
-        <h3>{{ t('parts.taskDetail') }}</h3>
+        <header class="block-header"><h3>{{ t('parts.taskDetail') }}</h3></header>
         <template v-if="task">
           <AppDetailList :fields="[{ key: 'code', label: t('parts.taskCode'), value: task.code }, { key: 'name', label: t('parts.taskName'), value: task.name }]" />
           <AppStatusTag :role="statusRole(task.status, 'certificates')" :label="statusLabel(task.status)" class="task-status" />
@@ -62,9 +62,9 @@ const columns = computed(() => [
       </section>
     </template>
     <template v-else-if="part">
-      <section class="relations-region"><h3>{{ t('parts.partInformation') }}</h3><AppDetailList class="relations-fields" :fields="partFields" /></section>
+      <section class="relations-region"><header class="block-header"><h3>{{ t('parts.partInformation') }}</h3></header><AppDetailList class="relations-fields" :fields="partFields" /></section>
       <section class="relations-region">
-        <h3>{{ t('parts.relatedTasks') }}</h3>
+        <header class="block-header"><h3>{{ t('parts.relatedTasks') }}</h3></header>
         <a-table :columns="columns" :data="pagedTasks" row-key="id" :pagination="false" :bordered="false" :scroll="{ x: 1150 }">
           <template #priority="{ record }">{{ t(`parts.projectPriorities.${record.priority}`) }}</template>
           <template #status="{ record }"><AppStatusTag :role="statusRole(record.status, 'certificates')" :label="statusLabel(record.status)" /></template>
@@ -74,7 +74,7 @@ const columns = computed(() => [
         <AppPagination v-model:current="page" v-model:page-size="pageSize" :total="tasks.length" />
       </section>
       <section class="relations-region" :aria-label="t('parts.timeline')">
-        <h3>{{ t('parts.timeline') }}</h3>
+        <header class="block-header"><h3>{{ t('parts.timeline') }}</h3></header>
         <a-empty v-if="!timeline.length" :description="t('parts.noTimeline')" />
         <a-timeline v-else class="processing-timeline">
           <a-timeline-item v-for="event in timeline" :key="event.id">
@@ -96,9 +96,12 @@ const columns = computed(() => [
 @media (max-width: 1000px) { .relations-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .relations-fields { grid-template-columns: minmax(0, 1fr); } }
 .relations-region { min-width: 0; padding: var(--mt-ds-space-4); background: var(--app-surface); border-radius: var(--mt-ds-control-radius); }
-h3 { margin: 0 0 var(--mt-ds-space-4); font-size: var(--mt-ds-font-title); line-height: var(--mt-ds-line-title); font-weight: var(--mt-ds-weight-title); }
+h3 { margin: 0; font-size: var(--mt-ds-font-title); line-height: var(--mt-ds-line-title); font-weight: var(--mt-ds-weight-title); }
+/* 区块头（同零部件详情/证书详情契约，2026-12-03）：标题下 1px 分隔线，线距标题 8px、距内容 12px。 */
+.block-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--mt-ds-space-3); margin-bottom: var(--mt-ds-space-3); padding-bottom: var(--mt-ds-space-2); border-bottom: 1px solid var(--app-divider); }
 a { color: var(--app-accent); font-weight: var(--mt-ds-weight-body); text-decoration: none; }
-a:hover { text-decoration: underline; }
+/* hover 不加下划线（DESIGN.md · Enterprise list presentation，2026-12-03 用户裁决）；首列文本色覆盖见上 */
+a:hover { text-decoration: none; }
 .task-status { margin-bottom: var(--mt-ds-space-4); }
 .timeline-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--mt-ds-space-4); }
 .timeline-heading time { color: var(--color-text-3); }

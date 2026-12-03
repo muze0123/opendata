@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MESSAGE_SETTINGS_ENABLED } from '../../../app/features';
 import { messageTypeLabel, messageDetailLabel } from "../../messages/labels";
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -28,7 +29,7 @@ watch(() => filtered.value.length, n => page.value = Math.min(page.value, Math.m
 <template>
   <section class="message-center" :aria-label="t('mc.title')">
     <div class="message-toolbar">
-      <a-tabs v-model:active-key="tab"><a-tab-pane key="notifications"><template #title>{{ t('mc.notifications') }} <a-badge v-if="count(false)" :count="count(false)" /></template></a-tab-pane><a-tab-pane key="announcements"><template #title>{{ t('mc.announcements') }} <a-badge v-if="count(true)" :count="count(true)" /></template></a-tab-pane><template #extra><router-link to="/settings/messages">{{ t('mc.settings') }}</router-link></template></a-tabs>
+      <a-tabs v-model:active-key="tab"><a-tab-pane key="notifications"><template #title>{{ t('mc.notifications') }} <a-badge v-if="count(false)" :count="count(false)" /></template></a-tab-pane><a-tab-pane key="announcements"><template #title>{{ t('mc.announcements') }} <a-badge v-if="count(true)" :count="count(true)" /></template></a-tab-pane><template v-if="MESSAGE_SETTINGS_ENABLED" #extra><router-link to="/settings/messages">{{ t('mc.settings') }}</router-link></template></a-tabs>
     </div>
     <div v-if="tab === 'notifications'" class="list-toolbar"><div class="message-actions filters">
       <a-input-search v-model="search" allow-clear :placeholder="t('mc.search')" :aria-label="t('mc.search')" />

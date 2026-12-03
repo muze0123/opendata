@@ -1,3 +1,4 @@
+import { MESSAGE_SETTINGS_ENABLED, NUMBERING_ENABLED } from './features';
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '../modules/auth/stores/auth';
 import { topNavigationItems } from './navigation';
@@ -141,6 +142,13 @@ const router = createRouter({
 });
 
 router.beforeEach((to) => {
+  if (!NUMBERING_ENABLED && to.name === 'numbering') {
+    return '/settings/users';
+  }
+  if (!MESSAGE_SETTINGS_ENABLED && to.name === 'message-settings') {
+    return { path: '/settings', replace: true };
+  }
+
   const authStore = useAuthStore();
 
   if (to.name === 'login' && to.query.logout === '1') {

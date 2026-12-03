@@ -1,3 +1,4 @@
+import { MESSAGE_SETTINGS_ENABLED, NUMBERING_ENABLED } from './features';
 import type { Component } from 'vue';
 import {
   IconHome, IconSchedule, IconStorage, IconSettings, IconHistory,
@@ -54,9 +55,9 @@ export const topNavigationItems: NavigationItem[] = [
       { name: 'departments', path: '/settings/departments', labelKey: 'nav.settings.departments', icon: IconBranch },
       { name: 'roles', path: '/settings/roles', labelKey: 'nav.settings.roles', icon: IconUserGroup },
       { name: 'workflow', path: '/settings/workflow', labelKey: 'nav.settings.workflow', icon: IconShareAlt },
-      { name: 'message-settings', path: '/settings/messages', labelKey: 'messageSettings.title', icon: IconSettings },
+      ...(MESSAGE_SETTINGS_ENABLED ? [{ name: 'message-settings', path: '/settings/messages', labelKey: 'messageSettings.title', icon: IconSettings }] : []),
       { name: 'third-party-notifications', path: '/settings/third-party-notifications', labelKey: 'thirdParty.title', icon: IconEmail },
-      { name: 'numbering', path: '/settings/numbering', labelKey: 'nav.settings.numbering', icon: IconOrderedList },
+      ...(NUMBERING_ENABLED ? [{ name: 'numbering', path: '/settings/numbering', labelKey: 'nav.settings.numbering', icon: IconOrderedList }] : []),
       { name: 'audit', path: '/settings/audit', labelKey: 'nav.settings.audit', icon: IconHistory },
       { name: 'version-history', path: '/settings/version-history', labelKey: 'versionHistory.title', icon: IconHistory },
       { name: 'account', path: '/settings/account', labelKey: 'account.title', icon: IconUser },

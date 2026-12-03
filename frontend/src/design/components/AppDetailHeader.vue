@@ -30,7 +30,7 @@ withDefaults(defineProps<{
 </template>
 
 <style scoped>
-.detail-toolbar { display: flex; align-items: center; align-self: start; justify-content: space-between; gap: var(--mt-ds-space-4); flex-wrap: wrap; min-height: 56px; padding: var(--mt-ds-space-4); border-radius: var(--mt-ds-control-radius); background: var(--app-surface); min-width: 0; }
+.detail-toolbar { display: flex; align-items: center; align-self: stretch; box-sizing: border-box; width: 100%; justify-content: space-between; gap: var(--mt-ds-space-4); flex-wrap: wrap; min-height: 56px; padding: var(--mt-ds-space-4); border-radius: var(--mt-ds-control-radius); background: var(--app-surface); min-width: 0; }
 .detail-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: var(--mt-ds-space-2); font-size: var(--mt-ds-font-body); line-height: var(--mt-ds-line-body); }
 .detail-ancestor { display: inline-flex; align-items: center; gap: var(--mt-ds-space-2); padding: 4px 8px; margin: -4px -8px; border-radius: var(--mt-ds-control-radius); color: var(--color-text-3); font-weight: var(--mt-ds-weight-body); text-decoration: none; transition: color .12s, background-color .12s; }
 .detail-ancestor:hover { color: var(--app-color-primary); background: transparent; }

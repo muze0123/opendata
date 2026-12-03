@@ -22,6 +22,10 @@ export interface LibraryEntry {
   agency: string;
   issued: string;
   expires: string;
+  /** HMG 证书详情参考（2026-12-03）：关联技术资料 / 关联测试记录 / 关联报告只读占位 */
+  technical?: string;
+  testing?: string;
+  report?: string;
   /** 证书文件：只读台账默认只有文件名，file 由上传方注入（File 不可序列化） */
   file?: { name: string; file?: File };
 }
@@ -112,6 +116,7 @@ export const libraryRecords = ref<LibraryRecord[]>(libraryProjects.map((project,
       agency: 'TÜV',
       issued: '2026-01-10',
       expires: '2029-01-09',
+      technical: index % 3 === 0 ? `TECH-${String(index + 1).padStart(4, '0')}` : undefined,
       file: { name: `${number}.pdf` },
     }],
     events,
