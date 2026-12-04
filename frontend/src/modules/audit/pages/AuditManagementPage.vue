@@ -79,7 +79,7 @@ const columnSettingsOpen = ref(false);
 const columnSettingsItems = computed<ColumnSettingsItem[]>(() => columnSettings.value.map((setting) => ({ ...setting, label: t(`audit.columns.${setting.key}`) })));
 const defaultColumnItems = computed<ColumnSettingsItem[]>(() => defaultColumnSettings.map((setting) => ({ ...setting, label: t(`audit.columns.${setting.key}`) })));
 
-/** 全列排序（2026-12-03 用户裁决）：9 个业务列均带升序/降序图标，操作列不参与 */
+/** 全列排序（2026-12-03 用户裁决）：8 个业务列均带升序/降序图标，操作列不参与 */
 const sortField = ref<ColumnKey>('time');
 const sortDirection = ref<'ascend' | 'descend'>('descend');
 
@@ -104,9 +104,9 @@ const tableColumns = computed<TableColumnData[]>(() => {
     width: COLUMN_WIDTHS[setting.key],
     // sorter: true = 只提供表头升降序图标与方向，顺序由数据层统一计算，Arco 不再自行重排
     sortable: {
-      sortDirections: ['ascend', 'descend'],
+      sortDirections: setting.key === 'time' ? ['descend', 'ascend'] : ['ascend', 'descend'],
       sorter: true,
-      sortOrder: sortField.value === setting.key ? sortDirection.value : undefined,
+      sortOrder: sortField.value === setting.key ? sortDirection.value : '',
     },
   }));
   return freezeEdgeColumns([...dataColumns, { title: t('audit.columns.actions'), dataIndex: 'actions', slotName: 'actions', width: 80 }]);
@@ -537,7 +537,7 @@ async function confirmExport() {
       v-model:visible="drawerOpen"
       class="audit-drawer"
       :title="t('audit.detail.title')"
-      :width="460"
+      width="min(460px, 100vw)"
       unmount-on-close
     >
       <div class="audit-drawer-group">
@@ -571,8 +571,7 @@ async function confirmExport() {
           </div>
         </div>
       </div>
-      <!-- 变更明细（PRD §5.5）：每个字段一行「字段名 + 修改前 → 修改后」，
-           多字段逐行排列、长值换行展示；超过 5 项默认折叠，可展开全部 -->
+      <!-- 同一条审计记录下逐行对照每项字段变更，超过 5 项可展开。 -->
       <div v-if="detail" class="audit-drawer-group audit-changes-group">
         <div class="audit-changes-header">
           <h4 class="audit-changes-title">{{ t('audit.detail.changesTitle', { count: detail.changes.length }) }}</h4>
@@ -581,24 +580,28 @@ async function confirmExport() {
             class="audit-changes-toggle"
             type="text"
             size="mini"
+            :aria-expanded="changesExpanded"
             @click="changesExpanded = !changesExpanded"
           >
             {{ changesExpanded ? t('audit.detail.changesCollapse') : t('audit.detail.changesExpand', { count: detail.changes.length }) }}
           </a-button>
         </div>
-        <template v-if="detail.changes.length">
-          <p class="audit-changes-legend">{{ t('audit.detail.changesLegend') }}</p>
-          <ul class="audit-change-list" :aria-label="t('audit.columns.changes')">
-            <li v-for="(change, index) in visibleChanges" :key="`${detail.id}-${index}`" class="audit-change-row">
-              <span class="audit-change-field">{{ changeFieldLabel(change.field) }}</span>
-              <span class="audit-change-values">
-                <span class="audit-change-value is-before">{{ change.before ?? t('audit.detail.changesCellPlaceholder') }}</span>
-                <span class="audit-change-arrow" aria-hidden="true">→</span>
-                <span class="audit-change-value is-after">{{ change.after ?? t('audit.detail.changesCellPlaceholder') }}</span>
-              </span>
-            </li>
-          </ul>
-        </template>
+        <table v-if="detail.changes.length" class="audit-change-table" :aria-label="t('audit.columns.changes')">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('audit.detail.changesField') }}</th>
+              <th scope="col">{{ t('audit.detail.changesBefore') }}</th>
+              <th scope="col">{{ t('audit.detail.changesAfter') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(change, index) in visibleChanges" :key="index">
+              <th scope="row">{{ changeFieldLabel(change.field) }}</th>
+              <td>{{ change.before || t('audit.detail.changesCellPlaceholder') }}</td>
+              <td>{{ change.after || t('audit.detail.changesCellPlaceholder') }}</td>
+            </tr>
+          </tbody>
+        </table>
         <p v-else class="audit-changes-empty">{{ t('audit.detail.changesEmpty') }}</p>
       </div>
       <template #footer>
@@ -684,23 +687,31 @@ async function confirmExport() {
 /* 详情抽屉内容分组：白色卡片（灰画布由 global.css 的 .audit-drawer 规则提供） */
 .audit-drawer-group { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 2px; background: var(--app-surface); }
 
-/* 变更明细（PRD §5.5）：每字段一行「字段名 + 修改前 → 修改后」；
-   字段名置灰、新值主色，长值换行不截断，避免用户看不懂或读不全 */
 .audit-changes-group { gap: 8px; }
 .audit-changes-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
 .audit-changes-title { margin: 0; font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-body); color: var(--color-text-1); }
 /* 展开/收起：让 6～50 项的变更不把抽屉撑成流水账，默认只展示前 5 项 */
 .audit-changes-toggle { flex: none; height: 24px; padding: 0 4px; }
-.audit-changes-legend { margin: 0; font-size: var(--mt-ds-font-caption); line-height: var(--mt-ds-line-caption); color: var(--color-text-3); }
-.audit-change-list { display: flex; flex-direction: column; margin: 0; padding: 0; border-top: 1px solid var(--app-divider); list-style: none; }
-.audit-change-row { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--app-divider); font-size: var(--mt-ds-font-body); line-height: var(--mt-ds-line-body); }
-.audit-change-field { flex: 0 0 104px; color: var(--color-text-3); }
-/* 一行内先旧值后新值，允许换行：长邮箱 / 长备注不会被省略号吃掉 */
-.audit-change-values { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; }
-.audit-change-value { min-width: 0; overflow-wrap: anywhere; }
-.audit-change-value.is-before { color: var(--color-text-3); }
-.audit-change-value.is-after { color: var(--color-text-1); }
-.audit-change-arrow { color: var(--color-text-4); }
+.audit-change-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--mt-ds-font-body);
+  line-height: var(--mt-ds-line-body);
+  color: var(--color-text-1);
+}
+.audit-change-table th,
+.audit-change-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--app-divider);
+  text-align: start;
+  vertical-align: top;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.audit-change-table thead { background: var(--mt-fill-1); }
+.audit-change-table thead th:first-child { width: 25%; }
+.audit-change-table td { white-space: pre-wrap; }
 .audit-changes-empty { margin: 0; font-size: var(--mt-ds-font-body); color: var(--color-text-3); }
 
 @media (max-width: 900px) {

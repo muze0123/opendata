@@ -376,7 +376,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
       <a-alert v-if="editorLocked" class="block-lock-alert">{{ t('vehicles.projectLocked') }}</a-alert>
       <div class="selected-parts-card">
         <p class="selected-parts-title">{{ t('vehicles.selectedParts', { count: directoryParts.length }) }}</p>
-        <a-space wrap class="selected-parts-tags">
+        <a-space :size="8" wrap class="selected-parts-tags">
           <a-tag v-for="code in directoryParts" :key="code" color="arcoblue" :closable="!editorLocked && !occupiedParts.has(code)" @close="removePart(code)">{{ partCatalog.find(part => part.code === code)?.display || code }}</a-tag>
         </a-space>
       </div>
@@ -500,11 +500,14 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
 .block-lock-alert { margin-bottom: var(--mt-ds-space-3); }
 .editor-form :deep(.arco-form-item:last-child) { margin-bottom: 0; }
 .field-help { display: block; font-size: var(--mt-ds-font-caption); font-weight: 400; line-height: var(--mt-ds-line-caption); color: var(--color-text-3); }
+/* 已选零部件：标题文本在上方，参数标签在文本下方横向排列（2026-12-04 用户裁决）；
+   标签保持单行不折行，容器 flex-wrap 承担换行，去掉原 max-width:100%/white-space:normal 防止单标签占满整行 */
 .selected-parts-card { background: var(--app-fill-1); border-radius: var(--mt-ds-control-radius); padding: var(--mt-ds-space-3) var(--mt-ds-space-4); margin-bottom: var(--mt-ds-space-4); }
 .selected-parts-title { margin: 0; font-size: var(--mt-ds-font-body); line-height: var(--mt-ds-line-body); font-weight: 400; color: var(--color-text-2); }
-.selected-parts-tags { display: block; }
+.selected-parts-tags { display: flex; flex-wrap: wrap; }
 .selected-parts-tags:not(:empty) { margin-top: var(--mt-ds-space-2); }
-.selected-parts-tags :deep(.arco-tag) { max-width: 100%; height: auto; min-height: 24px; white-space: normal; overflow-wrap: anywhere; }
+.selected-parts-tags :deep(.arco-space-item) { flex: none; }
+.selected-parts-tags :deep(.arco-tag) { height: auto; min-height: 24px; white-space: nowrap; }
 .parts-filter { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--mt-ds-space-3); margin-bottom: var(--mt-ds-space-4); }
 .parts-filter .vehicle-filter-unit { display: flex; flex-direction: column; gap: var(--mt-ds-space-2); min-width: 0; max-width: 100%; }
 .parts-filter .app-field-label { font-size: var(--mt-ds-font-body); font-weight: 400; line-height: var(--mt-ds-line-body); color: var(--color-text-2); }

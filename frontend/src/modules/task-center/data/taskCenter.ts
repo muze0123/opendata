@@ -7,7 +7,15 @@
  *
  * 模块名走 i18n（taskCenter.modules.*），时间戳为数据层原文，
  * 文件名由页面层按「模块名 + 时间戳」拼装。
+ *
+ * 2026-12-04 用户裁决：任务抽屉「下载文件 / 下载错误数据」一律真实落盘（浏览器下载），
+ * 不再弹「开始下载」Toast。种子任务没有服务端产物，故在点击时由本地按需生成 xlsx
+ * （生成逻辑见 taskFiles.ts，与各业务模块的 exceljs 导出同一技术栈）：
+ * - 导出文件：表头 + 示意数据行；
+ * - 错误数据：行号 + 失败原因 + 业务字段示例行（数量与任务 fail 数一致，≥1）。
  */
+
+import { buildExportWorkbookBlob, buildImportErrorBlob } from './taskFiles';
 
 export type TaskKind = 'import' | 'download';
 

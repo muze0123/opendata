@@ -21,7 +21,13 @@ const typeOptions = computed(() => [
 ]);
 
 function commit(next: BrandItem[]) { value.value = next; }
-function addItem() { commit([...items.value, emptyBrandItem()]); }
+function addItem(id: string) {
+  const index = items.value.findIndex(item => item.id === id);
+  if (index < 0) return;
+  const next = [...items.value];
+  next.splice(index + 1, 0, emptyBrandItem());
+  commit(next);
+}
 function removeItem(id: string) {
   if (items.value.length <= 1) return;
   commit(items.value.filter(item => item.id !== id));
@@ -121,7 +127,7 @@ onBeforeUnmount(() => { createdUrls.forEach(url => URL.revokeObjectURL(url)); })
           </td>
           <td>
             <div class="brand-row-actions">
-              <a-button type="text" size="mini" :aria-label="t('parts.brandAdd')" :title="t('parts.brandAdd')" @click="addItem">
+              <a-button type="text" size="mini" :aria-label="t('parts.brandAdd')" :title="t('parts.brandAdd')" @click="addItem(item.id)">
                 <template #icon><IconPlus :size="16" /></template>
               </a-button>
               <a-button v-if="items.length > 1" type="text" size="mini" :aria-label="t('parts.brandRemove')" :title="t('parts.brandRemove')" @click="removeItem(item.id)">

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { Message, type TableColumnData } from '@arco-design/web-vue';
 import { IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon';
 import { TASK_MODULE_KEYS, type DownloadTaskRecord, type ImportTaskRecord, type TaskModuleKey } from '../data/taskCenter';
+import { buildExportWorkbookBlob, buildImportErrorBlob } from '../data/taskFiles';
 import { useTaskCenterStore } from '../stores/taskCenter';
 
 const { t } = useI18n({ useScope: 'global' });
@@ -182,7 +183,14 @@ function errorFileName(task: ImportTaskRecord) {
   return `${moduleLabel(task.module)}${t('taskCenter.fileNames.importError')}_${task.fileStamp}000000.xlsx`;
 }
 
-/** 演示扩展：业务页任务携带真实 Blob URL，直接触发浏览器下载 */
+/** 触发浏览器下载：有真实产物 URL（业务页登记）直接下载；否则本地按需生成 xlsx 再下载。
+ *  2026-12-04 用户裁决：下载一律真实落盘，不弹「开始下载」Toast。 */
+async function downloadArtifact(url: string | undefined, fileName: string, build: () => Promise<Blob>) {
+  if (url) { triggerDownload(url, fileName); return; }
+  const blob = await build();
+  triggerDownload(URL.createObjectURL(blob), fileName);
+}
+
 function triggerDownload(url: string, fileName: string) {
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -192,16 +200,12 @@ function triggerDownload(url: string, fileName: string) {
   anchor.remove();
 }
 
-function downloadFile(task: DownloadTaskRecord) {
-  const name = taskFileName(task);
-  if (task.fileUrl) { triggerDownload(task.fileUrl, name); return; }
-  Message.success(`${t('taskCenter.feedback.startDownload')}：${name}`);
+async function downloadFile(task: DownloadTaskRecord) {
+  await downloadArtifact(task.fileUrl, taskFileName(task), () => buildExportWorkbookBlob(task));
 }
 
-function downloadErrorData(task: ImportTaskRecord) {
-  const name = errorFileName(task);
-  if (task.errorUrl) { triggerDownload(task.errorUrl, name); return; }
-  Message.success(`${t('taskCenter.feedback.startDownload')}：${name}`);
+async function downloadErrorData(task: ImportTaskRecord) {
+  await downloadArtifact(task.errorUrl, errorFileName(task), () => buildImportErrorBlob(task));
 }
 </script>
 

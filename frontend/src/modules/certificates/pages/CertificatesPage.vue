@@ -29,7 +29,9 @@ const keys = ['number', 'name', 'project', 'taskName', 'regulation', 'regulation
 type FieldKey = typeof keys[number];
 
 function listLabel(key: string) {
-  return label(key === 'project' ? 'relatedTask' : key === 'status' ? 'certificateStatus' : key);
+  /* 2026-12-04 用户裁决：数据列表中「证书状态」列名统一改为「状态」（certificateLibrary.status）；
+     详情页字段仍为「证书状态」（certificateLibrary.certificateStatus），不受本映射影响 */
+  return label(key === 'project' ? 'relatedTask' : key);
 }
 const widths: Record<FieldKey, number> = { number: 200, name: 200, project: 180, taskName: 220, regulation: 180, regulationName: 220, issuer: 180, agency: 180, issued: 160, expires: 160, status: 140 };
 

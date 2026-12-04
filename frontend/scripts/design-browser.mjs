@@ -86,7 +86,7 @@ async function checkConfirmIconAlignment(label) {
   check(geometry.titleWeight === '400', `${label}: confirmation title uses regular weight`);
   check(Math.abs(geometry.delta) < 1, `${label}: state icon centred on the title line (delta ${geometry.delta.toFixed(1)}px, ${geometry.descCount} subtitle lines)`);
   check(Math.abs(geometry.iconSize - 20) < 1, `${label}: state icon is 20px from --mt-ds-confirm-icon (${geometry.iconSize.toFixed(1)}px)`);
-  check(Math.abs(geometry.gap - 24) < 1, `${label}: icon-to-text gap is 24px (${geometry.gap.toFixed(1)}px)`);
+  check(Math.abs(geometry.gap - 10) < 1, `${label}: icon-to-text gap is 10px from --mt-ds-confirm-icon-gap (${geometry.gap.toFixed(1)}px)`);
   check(geometry.descLeft === null || Math.abs(geometry.descLeft - geometry.titleLeft) < 1, `${label}: subtitle stays aligned under the title`);
 }
 try {

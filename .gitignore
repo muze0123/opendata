@@ -97,3 +97,6 @@ backend/warmflow/target/
 # OpenData business backend build and local development data
 backend/**/target/
 backend/**/.local-data/
+
+# --- 应用卡预览目录：软链到 frontend/dist（WorkBuddy 应用卡 localDir 指向根 dist） ---
+/dist

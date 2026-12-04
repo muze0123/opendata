@@ -127,7 +127,7 @@ const visibleFilterKeys = computed(() => filterSettings.value.filter(item => ite
 /** 筛选 key → i18n 词条映射：日期区间键（issueDates→issueDate、createdDates→createdAt、updatedDates→updatedAt）。 */
 const FILTER_LABEL_KEYS: Record<FilterKey, string> = {
   keyword: 'search', name: 'name', regulationCode: 'regulationCode', regulationName: 'regulationName',
-  status: 'certificateStatus', certificateNo: 'certificateNo', certificateVersion: 'certificateVersion',
+  status: 'status', certificateNo: 'certificateNo', certificateVersion: 'certificateVersion',
   issueDates: 'issueDate', model: 'model', brand: 'brand',
   creator: 'creator', createdDates: 'createdAt', updater: 'updater', updatedDates: 'updatedAt',
 };
@@ -166,8 +166,8 @@ const defaultColumnSettings = COLUMN_KEYS.map(key => ({
 }));
 const columnSettings = ref(defaultColumnSettings.map(item => ({ ...item })));
 const columnSettingsOpen = ref(false);
-const columnSettingsItems = computed<ColumnSettingsItem[]>(() => columnSettings.value.map(item => ({ ...item, label: t(item.key === 'status' ? 'parts.certificateStatus' : `parts.${item.key}`) })));
-const defaultColumnItems = computed<ColumnSettingsItem[]>(() => defaultColumnSettings.map(item => ({ ...item, label: t(item.key === 'status' ? 'parts.certificateStatus' : `parts.${item.key}`) })));
+const columnSettingsItems = computed<ColumnSettingsItem[]>(() => columnSettings.value.map(item => ({ ...item, label: t(item.key === 'status' ? 'parts.status' : `parts.${item.key}`) })));
+const defaultColumnItems = computed<ColumnSettingsItem[]>(() => defaultColumnSettings.map(item => ({ ...item, label: t(item.key === 'status' ? 'parts.status' : `parts.${item.key}`) })));
 function onColumnSettingsChanged(next: ColumnSettingsItem[]) {
   columnSettings.value = next.map(item => ({ key: item.key as ColumnKey, visible: item.visible, disabled: item.key === 'code' }));
 }
@@ -231,6 +231,9 @@ function resetFilters() {
 }
 
 const detail = computed(() => rows.value.find(row => row.id === route.params.id) ?? readPartDetail(String(route.params.id)));
+const detailBrandItems = computed(() => toBrandItems(detail.value?.brand).filter(item =>
+  item.type === 'name' ? !!item.value.trim() : item.type === 'image' && !!item.image?.name,
+));
 const approvalMode = computed(() => route.query.mode === 'approval');
 const timeline = computed(() => detail.value ? partTimeline(detail.value) : []);
 function statusLabel(status: PartStatus | '') { return status ? t(`parts.statuses.${status}`) : t('parts.draft'); }
@@ -239,7 +242,7 @@ function eventLabel(action: string) { return t(`parts.events.${action}`); }
 
 const columns = computed(() => freezeEdgeColumns([
   ...columnSettings.value.filter(item => item.visible).map(item => ({
-    title: t(item.key === 'status' ? 'parts.certificateStatus' : `parts.${item.key}`),
+    title: t(item.key === 'status' ? 'parts.status' : `parts.${item.key}`),
     dataIndex: item.key,
     slotName: item.key === 'status' ? 'status' : item.key === 'brand' ? 'brand' : undefined,
     width: item.key === 'code' ? 170 : 150,
@@ -540,10 +543,10 @@ function confirmReview() {
 
 /* ---------------------------------------- 关联任务 */
 const taskColumns = computed(() => [
-  ...(['taskCode', 'taskName', 'brand', 'series', 'model', 'taskPriority', 'certificateStatus'] as const).map((key, index) => ({
-    title: t(`parts.${key === 'taskPriority' ? 'priority' : key === 'taskCode' ? 'taskCode' : key === 'taskName' ? 'taskName' : key === 'certificateStatus' ? 'certificateStatus' : key}`),
+  ...(['taskCode', 'taskName', 'brand', 'series', 'model', 'taskPriority', 'status'] as const).map((key, index) => ({
+    title: t(`parts.${key === 'taskPriority' ? 'priority' : key === 'taskCode' ? 'taskCode' : key === 'taskName' ? 'taskName' : key === 'status' ? 'status' : key}`),
     dataIndex: ['code', 'name', 'brand', 'series', 'model', 'priority', 'status'][index],
-    slotName: key === 'taskPriority' ? 'priority' : key === 'certificateStatus' ? 'status' : undefined,
+    slotName: key === 'taskPriority' ? 'priority' : key === 'status' ? 'status' : undefined,
     width: 150,
   })),
   { title: t('parts.actions'), slotName: 'actions', width: 100 },
@@ -579,14 +582,12 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
         <section class="region">
           <header class="block-header">
             <h3>{{ t('parts.basic') }}</h3>
-            <!-- 状态 Tag 属于业务内容区标题（DESIGN.md · Detail sub-page breadcrumb colors） -->
-            <AppStatusTag :role="statusTag(detail.status)" :label="statusLabel(detail.status)" />
           </header>
           <!-- 基本信息：与证书/法规详情一致的 app-detail-list 三列布局（标签值同行、16px 栅栏） -->
           <dl class="app-detail-list part-basic-fields">
-            <div v-for="field in ['code', 'name', 'regulationCode', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil', 'model', 'creator', 'createdAt', 'updater', 'updatedAt'] as const" :key="field" class="app-detail-row">
+            <div v-for="field in ['code', 'name', 'status', 'regulationCode', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil', 'model', 'creator', 'createdAt', 'updater', 'updatedAt'] as const" :key="field" class="app-detail-row">
               <dt class="app-detail-label">{{ t(`parts.${field}`) }}</dt>
-              <dd class="app-detail-value">{{ detail[field] || '—' }}</dd>
+              <dd class="app-detail-value"><AppStatusTag v-if="field === 'status'" :role="statusTag(detail.status)" :label="statusLabel(detail.status)" /><template v-else>{{ detail[field] || '—' }}</template></dd>
             </div>
             <!-- 零部件证书：纯附件（预览/下载）；商标：结构化行（名称/图片）逐行展示。 -->
             <div class="app-detail-row">
@@ -605,15 +606,15 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
             <div class="app-detail-row">
               <dt class="app-detail-label">{{ t('parts.brand') }}</dt>
               <dd class="app-detail-value">
-                <div v-if="brandText(detail.brand)" class="part-brand-preview">
-                  <div v-for="item in toBrandItems(detail.brand)" :key="item.id" class="part-brand-preview-row">
-                    <span class="part-brand-preview-type">{{ t(item.type === 'image' ? 'parts.brandType.image' : 'parts.brandType.name') }}</span>
+                <div v-if="detailBrandItems.length" class="part-brand-preview">
+                  <template v-for="(item, index) in detailBrandItems" :key="item.id">
+                    <span v-if="index" class="part-brand-separator" aria-hidden="true">、</span>
                     <span v-if="item.type === 'image'" class="part-brand-preview-value">
-                      <img v-if="brandImageUrl(item)" :src="brandImageUrl(item)" :alt="item.image?.name || ''" class="part-brand-preview-img" />
-                      {{ item.image?.name || t('parts.fileUnavailable') }}
+                      <a-image v-if="brandImageUrl(item)" :src="brandImageUrl(item)" :alt="item.image?.name || t('parts.brandType.image')" :width="40" :height="40" fit="contain" class="part-brand-preview-img" />
+                      <span v-else class="part-brand-missing" :title="t('parts.fileUnavailable')">{{ item.image?.name }}</span>
                     </span>
-                    <span v-else class="part-brand-preview-value">{{ item.value }}</span>
-                  </div>
+                    <span v-else class="part-brand-preview-value">{{ item.value.trim() }}</span>
+                  </template>
                 </div>
                 <span v-else>—</span>
               </dd>
@@ -666,7 +667,7 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
           <a-input v-else-if="key === 'name'" id="parts-name-filter" v-model="query.name" class="parts-filter-control app-filter-control" allow-clear :placeholder="t('parts.inputPlaceholder.name')" />
           <a-select v-else-if="key === 'regulationCode'" id="parts-regulation-filter" v-model="query.regulationCode" class="parts-filter-control app-filter-control" :options="regulationOptions" allow-clear show-search :placeholder="t('parts.inputPlaceholder.regulationCode')" :aria-label="t('parts.regulationCode')" />
           <a-select v-else-if="key === 'regulationName'" id="parts-regulationName-filter" v-model="query.regulationName" class="parts-filter-control app-filter-control" :options="regulationNameOptions" allow-clear show-search :placeholder="t('parts.filterPlaceholder.regulationName')" :aria-label="t('parts.regulationName')" />
-          <a-select v-else-if="key === 'status'" id="parts-status-filter" v-model="query.status" class="parts-filter-control app-filter-control" :options="statusOptions" allow-clear :placeholder="t('parts.filterPlaceholder.status')" :aria-label="t('parts.certificateStatus')" />
+          <a-select v-else-if="key === 'status'" id="parts-status-filter" v-model="query.status" class="parts-filter-control app-filter-control" :options="statusOptions" allow-clear :placeholder="t('parts.filterPlaceholder.status')" :aria-label="t('parts.status')" />
           <a-input v-else-if="key === 'certificateNo'" id="parts-certificateNo-filter" v-model="query.certificateNo" class="parts-filter-control app-filter-control" allow-clear :placeholder="t('parts.filterPlaceholder.certificateNo')" />
           <a-input v-else-if="key === 'certificateVersion'" id="parts-certificateVersion-filter" v-model="query.certificateVersion" class="parts-filter-control app-filter-control" allow-clear :placeholder="t('parts.filterPlaceholder.certificateVersion')" />
           <a-range-picker v-else-if="key === 'issueDates'" v-model="query.issueDates" class="parts-filter-control app-filter-control" :aria-label="t('parts.issueDate')" :placeholder="[t('vehicles.startDate'), t('vehicles.endDate')]" />
@@ -894,11 +895,13 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 .part-file-actions { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; overflow-wrap: anywhere; }
 .part-file-name { overflow-wrap: anywhere; min-width: 0; }
 .part-brand-hint { margin-left: 8px; color: var(--color-text-3); font-size: 12px; line-height: 20px; }
-.part-brand-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.part-brand-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; line-height: 24px; }
+.part-brand-separator { flex: none; color: var(--color-text-3); }
+.part-brand-missing { color: var(--color-text-3); overflow-wrap: anywhere; }
 .part-brand-preview-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .part-brand-preview-type { flex: none; color: var(--color-text-3); }
 .part-brand-preview-value { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-.part-brand-preview-img { flex: none; width: 32px; height: 32px; object-fit: cover; border: 1px solid var(--app-control-border); border-radius: var(--mt-ds-control-radius); }
+.part-brand-preview-img { flex: none; overflow: hidden; border: 1px solid var(--app-control-border); border-radius: var(--mt-ds-control-radius); }
 /* 基本信息：与证书详情一致的三列栅栏（16px gap），行内标签值 baseline 对齐 */
 .part-basic-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--mt-ds-space-4); margin: 0; text-align: left; }
 .part-basic-fields .app-detail-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--mt-ds-space-2); min-width: 0; }

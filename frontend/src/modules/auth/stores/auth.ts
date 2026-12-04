@@ -69,15 +69,6 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function loginEmail(email: string, remember: boolean) {
-    await new Promise((resolve) => window.setTimeout(resolve, 420));
-    token.value = `mock-token-${Date.now()}`;
-    currentUser.value = { ...mockCurrentUser(), username: email };
-    localStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(TOKEN_KEY);
-    (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token.value);
-  }
-
   /** 申请发送重置验证码（本地模拟：无真实邮件，仅作流程占位）。 */
   async function sendResetCode(email: string) {
     await new Promise((resolve) => window.setTimeout(resolve, 300));
@@ -110,7 +101,6 @@ export const useAuthStore = defineStore('auth', () => {
     boundEmail: MOCK_BOUND_EMAIL,
     resetCode: RESET_DEMO_CODE,
     login,
-    loginEmail,
     sendResetCode,
     resetPassword,
     logout,

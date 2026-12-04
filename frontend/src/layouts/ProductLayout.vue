@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { messageTypeLabel, messageDetailLabel } from "../modules/messages/labels";
+import { messageTitleLabel, messageDetailLabel } from "../modules/messages/labels";
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -225,7 +225,7 @@ function updateViewport() {}
     </div>
     <aside v-if="messages.arrival" class="message-arrival" role="status">
       <div class="arrival-heading"><span>{{ t('mc.arrival') }}</span><a-button type="text" :aria-label="t('shell.dismiss')" @click="messages.arrival = null"><IconClose /></a-button></div>
-      <p>{{ messageTypeLabel(t, messages.arrival.type) }} · {{ messages.arrival.resource }}</p>
+      <p>{{ messageTitleLabel(t, messages.arrival.type) }}</p>
       <p>{{ messageDetailLabel(t, messages.arrival.type) }}</p>
       <a-button type="primary" @click="messages.arrival = null; router.push('/messages')">{{ t('mc.view') }}</a-button>
     </aside>

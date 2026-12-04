@@ -824,6 +824,7 @@ body .account-dialog .arco-modal-footer {
   line-height: 1.65;
 }
 .login-form-panel {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -835,7 +836,6 @@ body .account-dialog .arco-modal-footer {
 }
 .login-form-shell { width: min(100%, 400px); }
 .login-mobile-brand { display: none; }
-.login-alert { margin-bottom: 20px; }
 .login-form-panel .arco-form-item { margin-bottom: 16px; }
 .login-form-panel .arco-input-wrapper {
   min-height: 52px;

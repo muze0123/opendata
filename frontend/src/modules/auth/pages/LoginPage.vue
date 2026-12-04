@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onUnmounted, reactive, ref, watch } from 'vue';
+import { reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Message } from '@arco-design/web-vue';
-import { IconLock, IconUser } from '@arco-design/web-vue/es/icon';
+import { IconCheck, IconLanguage, IconLock, IconUser } from '@arco-design/web-vue/es/icon';
 import opendataLogo from '../../../assets/opendata-logo.svg';
+import { useLocaleStore } from '../../../app/stores/locale';
 import { useAuthStore } from '../stores/auth';
 import ForgotPasswordForm from '../components/ForgotPasswordForm.vue';
 
@@ -12,16 +13,11 @@ const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const authStore = useAuthStore();
+const localeStore = useLocaleStore();
+const languageOpen = ref(false);
 
 // 登录面板内的视图切换：'login' 登录，'forgot' 忘记密码（同面板切换，非独立子页面）
 const view = ref<'login' | 'forgot'>('login');
-
-const method = ref('password');
-const remaining = ref(0);
-const sentEmail = ref('');
-const expiresAt = ref(0);
-const timer = window.setInterval(() => { remaining.value = Math.max(0, Math.ceil((expiresAt.value - Date.now()) / 1000) - 240); }, 1000);
-onUnmounted(() => window.clearInterval(timer));
 
 // 图形验证码（本地模拟）：生成 4 位易辨识字符，排除 0/O/1/I/L 等易混字符
 const CAPTCHA_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -38,10 +34,7 @@ function generateCaptcha() {
 generateCaptcha();
 
 const loading = ref(false);
-const errorMessage = ref('');
 const form = reactive({
-  email: '',
-  code: '',
   username: authStore.rememberedCredential?.username ?? '',
   password: authStore.rememberedCredential?.password ?? '',
   remember: !!authStore.rememberedCredential,
@@ -57,37 +50,22 @@ function captchaCharStyle(idx: number) {
   };
 }
 
-watch(method, () => { errorMessage.value = ''; generateCaptcha(); });
-
-function sendCode() {
-  if (remaining.value) return;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
-    errorMessage.value = t('loginExtra.emailError');
-    return;
-  }
-  sentEmail.value = form.email;
-  expiresAt.value = Date.now() + 300000;
-  remaining.value = 60;
-  Message.info(t('loginExtra.demoCode'));
+// 登录页右上角语言切换：简体中文 / English，与顶栏外壳共用 localeStore 唯一真相来源
+function selectLocale(value: unknown) {
+  localeStore.setLocale(value);
 }
 
 async function handleSubmit() {
   if (loading.value) return;
 
   if (captchaInput.value.trim().toLowerCase() !== captchaCode.value.toLowerCase()) {
-    errorMessage.value = t('loginExtra.captchaError');
+    Message.error(t('loginExtra.captchaError'));
     generateCaptcha();
     return;
   }
-  if (method.value === 'email' && (sentEmail.value !== form.email || Date.now() >= expiresAt.value || form.code !== '123456')) {
-    errorMessage.value = t('loginExtra.codeError');
-    return;
-  }
   loading.value = true;
-  errorMessage.value = '';
   try {
-    if (method.value === 'email') await authStore.loginEmail(form.email, form.remember);
-    else await authStore.login(form.username, form.password, form.remember);
+    await authStore.login(form.username, form.password, form.remember);
     Message.success(t('login.success'));
     const requestedRedirect = typeof route.query.redirect === 'string'
       ? route.query.redirect
@@ -97,7 +75,7 @@ async function handleSubmit() {
       ? requestedRedirect : '/home';
     await router.replace(redirect);
   } catch {
-    errorMessage.value = t('login.invalid');
+    Message.error(t('login.invalid'));
   } finally {
     loading.value = false;
   }
@@ -120,6 +98,22 @@ async function handleSubmit() {
 
     <!-- Login form -->
     <section class="login-form-panel">
+      <!-- 登录区块右上角语言切换：简体中文 / English（hover 展开下拉） -->
+      <a-dropdown v-model:popup-visible="languageOpen" trigger="hover" position="br" @select="selectLocale">
+        <button class="login-lang-trigger" type="button" :aria-label="t('shell.languageSwitch')" @click="languageOpen = true">
+          <IconLanguage :size="19" />
+        </button>
+        <template #content>
+          <a-doption
+            v-for="option in localeStore.options"
+            :key="option.code"
+            :value="option.code"
+            :class="{ 'shell-option-selected': localeStore.locale === option.code }"
+          >
+            {{ t(option.labelKey) }}<IconCheck v-if="localeStore.locale === option.code" class="shell-option-check" />
+          </a-doption>
+        </template>
+      </a-dropdown>
       <div class="login-form-shell">
         <div class="login-mobile-brand">
           <span class="default-brand-mark" aria-hidden="true"><img :src="opendataLogo" alt="" /></span>
@@ -127,24 +121,15 @@ async function handleSubmit() {
         </div>
 
         <template v-if="view === 'login'">
-        <div class="login-method" role="tablist" :aria-label="t('loginExtra.method')">
-          <button type="button" class="login-tab" :class="{ 'is-active': method === 'password' }" role="tab" :aria-selected="method === 'password'" :disabled="loading" @click="method = 'password'">{{ t('loginExtra.passwordTab') }}</button>
-          <span class="login-tab-sep" aria-hidden="true">|</span>
-          <button type="button" class="login-tab" :class="{ 'is-active': method === 'email' }" role="tab" :aria-selected="method === 'email'" :disabled="loading" @click="method = 'email'">{{ t('loginExtra.emailTab') }}</button>
-        </div>
-        <a-alert v-if="errorMessage" class="login-alert" type="error" show-icon>
-          {{ errorMessage }}
-        </a-alert>
+        <h2 class="login-view-title">{{ t('loginExtra.accountTab') }}</h2>
 
         <a-form
-          :key="method"
           :model="form"
           layout="vertical"
           scroll-to-first-error
           @submit-success="handleSubmit"
         >
           <a-form-item
-            v-if="method === 'password'"
             field="username"
             :hide-asterisk="true" :hide-label="true"
             :rules="[{ required: true, message: t('login.usernamePlaceholder') }]"
@@ -160,7 +145,6 @@ async function handleSubmit() {
           </a-form-item>
 
           <a-form-item
-            v-if="method === 'password'"
             field="password"
             :hide-asterisk="true" :hide-label="true"
             :rules="[{ required: true, message: t('login.passwordPlaceholder') }]"
@@ -172,22 +156,6 @@ async function handleSubmit() {
             >
               <template #prefix><IconLock /></template>
             </a-input-password>
-          </a-form-item>
-
-          <a-form-item v-if="method === 'email'" field="email" :hide-asterisk="true" :hide-label="true" :rules="[{ required: true, type: 'email', message: t('loginExtra.emailError') }]">
-            <a-input v-model="form.email" :placeholder="t('loginExtra.emailPlaceholder')" autocomplete="email" allow-clear />
-          </a-form-item>
-          <a-form-item v-if="method === 'email'" field="code" :hide-asterisk="true" :hide-label="true" :rules="[{ required: true, match: /^\d{6}$/, message: t('loginExtra.codeError') }]">
-            <a-input v-model="form.code" :placeholder="t('loginExtra.codePlaceholder')" :max-length="6" autocomplete="one-time-code" inputmode="numeric">
-              <template #suffix>
-                <button
-                  type="button"
-                  class="send-code"
-                  :disabled="remaining > 0 || loading"
-                  @click="sendCode"
-                >{{ remaining ? t('loginExtra.resend', { count: remaining }) : t('loginExtra.send') }}</button>
-              </template>
-            </a-input>
           </a-form-item>
           <div class="login-captcha">
             <div class="login-captcha-row">
@@ -242,11 +210,26 @@ async function handleSubmit() {
 </template>
 
 <style scoped>
-.login-method { display: flex; align-items: center; justify-content: center; gap: 18px; margin-bottom: 24px; }
-.login-tab { border: none; background: transparent; cursor: pointer; padding: 4px 0; font-size: 16px; font-weight: 500; color: var(--color-text-3); transition: color .2s; }
-.login-tab.is-active { color: rgb(var(--primary-6)); font-weight: 600; }
-.login-tab:disabled { cursor: not-allowed; opacity: .6; }
-.login-tab-sep { color: var(--color-border-2); }
+.login-view-title { margin: 0 0 24px; text-align: center; font-size: 16px; font-weight: 600; color: var(--color-text-1); }
+.login-lang-trigger {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: var(--app-radius-control);
+  background: transparent;
+  color: var(--color-text-2);
+  cursor: pointer;
+  transition: color .2s, background .2s;
+}
+.login-lang-trigger:hover { color: var(--color-text-1); background: var(--color-fill-2); }
+.login-lang-trigger:focus-visible { outline: 2px solid rgb(var(--primary-6)); outline-offset: 2px; }
 .login-captcha { margin-bottom: 16px; }
 .login-captcha-row { display: flex; align-items: stretch; gap: 12px; }
 .login-captcha-input { flex: 1; }
@@ -281,7 +264,4 @@ async function handleSubmit() {
 .login-options { display: flex; justify-content: space-between; align-items: center; }
 .login-forgot { color: rgb(var(--primary-6)); font-size: 13px; text-decoration: none; transition: color .2s; }
 .login-forgot:hover { color: rgb(var(--primary-7)); }
-.send-code { border: none; background: transparent; cursor: pointer; padding: 0 6px; color: rgb(var(--primary-6)); font-size: 13px; white-space: nowrap; transition: color .2s; }
-.send-code:hover:not(:disabled) { color: rgb(var(--primary-7)); }
-.send-code:disabled { color: var(--color-text-3); cursor: not-allowed; }
 </style>

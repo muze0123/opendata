@@ -11,7 +11,6 @@ const emit = defineEmits(['back', 'done']);
 
 const form = reactive({ email: '', code: '' });
 const loading = ref(false);
-const errorMessage = ref('');
 const remaining = ref(0);
 const sentEmail = ref('');
 const expiresAt = ref(0);
@@ -28,11 +27,11 @@ function goBack() {
 function sendCode() {
   if (remaining.value) return;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
-    errorMessage.value = t('loginExtra.emailError');
+    Message.error(t('loginExtra.emailError'));
     return;
   }
   if (form.email.trim().toLowerCase() !== authStore.boundEmail.toLowerCase()) {
-    errorMessage.value = t('forgot.emailNotBound');
+    Message.error(t('forgot.emailNotBound'));
     return;
   }
   sentEmail.value = form.email;
@@ -44,15 +43,14 @@ function sendCode() {
 async function handleSubmit() {
   if (loading.value) return;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) || form.email.trim().toLowerCase() !== authStore.boundEmail.toLowerCase()) {
-    errorMessage.value = t('forgot.emailNotBound');
+    Message.error(t('forgot.emailNotBound'));
     return;
   }
   if (sentEmail.value !== form.email || Date.now() >= expiresAt.value || form.code !== authStore.resetCode) {
-    errorMessage.value = t('loginExtra.codeError');
+    Message.error(t('loginExtra.codeError'));
     return;
   }
   loading.value = true;
-  errorMessage.value = '';
   const wasLocked = authStore.accountLocked;
   try {
     await authStore.resetPassword(form.email);
@@ -60,7 +58,7 @@ async function handleSubmit() {
     await new Promise((resolve) => window.setTimeout(resolve, 1200));
     emit('done');
   } catch {
-    errorMessage.value = t('forgot.emailNotBound');
+    Message.error(t('forgot.emailNotBound'));
   } finally {
     loading.value = false;
   }
@@ -71,10 +69,6 @@ async function handleSubmit() {
   <div class="forgot-form">
     <h2 class="forgot-title">{{ t('forgot.title') }}</h2>
     <p class="forgot-desc">{{ t('forgot.desc') }}</p>
-
-    <a-alert v-if="errorMessage" class="forgot-alert" type="error" show-icon>
-      {{ errorMessage }}
-    </a-alert>
 
     <a-form :model="form" layout="vertical" @submit-success="handleSubmit">
       <a-form-item field="email" :hide-asterisk="true" :hide-label="true">
@@ -125,7 +119,6 @@ async function handleSubmit() {
 .forgot-form { width: 100%; }
 .forgot-title { margin: 0 0 8px; color: var(--color-text-1); font-size: 20px; font-weight: 600; }
 .forgot-desc { margin: 0 0 24px; color: var(--color-text-3); font-size: 14px; line-height: 1.6; }
-.forgot-alert { margin-bottom: 16px; }
 .forgot-send { border: none; background: transparent; cursor: pointer; padding: 0 6px; color: rgb(var(--primary-6)); font-size: 13px; white-space: nowrap; transition: color .2s; }
 .forgot-send:hover:not(:disabled) { color: rgb(var(--primary-7)); }
 .forgot-send:disabled { color: var(--color-text-3); cursor: not-allowed; }
