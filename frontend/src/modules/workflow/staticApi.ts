@@ -45,9 +45,9 @@ function seed(): Store {
   const definitions: Definition[] = [
     {
       id: "demo-task-dispatch",
-      platformCode: "hmg",
-      formCode: "approval",
-      formFields: formFields("hmg", "approval"),
+      platformCode: "opendata",
+      formCode: "regulation",
+      formFields: formFields("opendata", "regulation"),
       name: "任务下发审批",
       description: "演示流程：任务下发后由负责人审批。",
       type: "normal",
@@ -58,8 +58,8 @@ function seed(): Store {
     {
       id: "hmg-approval",
       platformCode: "hmg",
-      formCode: "approval",
-      formFields: formFields("hmg", "approval"),
+      formCode: "certificate-management",
+      formFields: formFields("hmg", "certificate-management"),
       name: "HMG审批流程",
       description: "演示流程：HMG 业务审批。",
       type: "normal",
@@ -108,8 +108,8 @@ function seed(): Store {
     {
       id: "ecoc-approval",
       platformCode: "ecoc",
-      formCode: "approval",
-      formFields: formFields("ecoc", "approval"),
+      formCode: "whole-order-review",
+      formFields: formFields("ecoc", "whole-order-review"),
       name: "ECOC审批流程",
       description: "演示流程：ECOC 业务审批。",
       type: "normal",
