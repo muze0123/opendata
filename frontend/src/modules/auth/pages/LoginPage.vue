@@ -210,7 +210,7 @@ async function handleSubmit() {
 </template>
 
 <style scoped>
-.login-view-title { margin: 0 0 24px; text-align: center; font-size: 16px; font-weight: 600; color: var(--color-text-1); }
+.login-view-title { margin: 0 0 24px; font-size: 20px; font-weight: 600; color: var(--color-text-1); }
 .login-lang-trigger {
   position: absolute;
   top: 16px;

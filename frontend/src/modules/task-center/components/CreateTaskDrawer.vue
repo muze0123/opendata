@@ -6,18 +6,21 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { Message, type FileItem } from '@arco-design/web-vue';
 import { useI18n } from 'vue-i18n';
-import { createTaskFromDrawer, currentTaskUser, taskRecords, type TaskPriority, type TaskRecord } from '../data/tasks';
+import { APP_CODES, createTaskFromDrawer, currentTaskUser, taskRecords, type TaskAppCode, type TaskPriority, type TaskRecord } from '../data/tasks';
+import { useTaskLabels } from '../labels';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ created: [] }>();
 const props = withDefaults(defineProps<{ copySource?: TaskRecord | null }>(), { copySource: null });
 const { t } = useI18n({ useScope: 'global' });
+const { appLabel } = useTaskLabels();
 
+const targetAppOptions = computed(() => APP_CODES.map((code) => ({ value: code, label: appLabel(code) })));
 const saving = ref(false);
 const formRef = ref<{ validate: () => Promise<unknown>; scrollToField: (field: string) => void } | null>(null);
 const form = reactive({
-  taskName: '', taskDescription: '', priority: 'medium' as TaskPriority, deadline: '',
+  taskName: '', targetApp: '' as TaskAppCode | '', taskDescription: '', priority: 'medium' as TaskPriority, deadline: '',
 });
 const initial = ref('');
 const requestId = ref('');
@@ -38,6 +41,9 @@ const rules = computed(() => ({
     { required: true, message: t('taskCreate.nameRequired') },
 
   ],
+  targetApp: [
+    { required: true, message: t('taskCreate.targetAppRequired') },
+  ],
 }));
 
 /** 复制源的附件尺寸：FileItem 不携带 size，旁路记录供落库时回填 */
@@ -48,6 +54,7 @@ function resetForm() {
   lastSubmission.value = '';
   const src = props.copySource;
   form.taskName = src ? `${src.name}（副本）` : '';
+  form.targetApp = src?.targetApp ?? '';
   form.taskDescription = src?.description ?? '';
   form.priority = src?.priority ?? 'medium';
   form.deadline = src?.deadline ?? '';
@@ -106,6 +113,7 @@ async function confirmCreate() {
   try {
     const input = {
       taskName: form.taskName.trim(),
+      targetApp: form.targetApp as TaskAppCode,
       ...(form.taskDescription.trim() ? { taskDescription: form.taskDescription.trim() } : {}),
       priority: form.priority,
       ...(form.deadline ? { deadline: form.deadline } : {}),
@@ -160,6 +168,16 @@ function cancelCreate() {
             :max-length="50"
             :placeholder="t('taskCreate.namePlaceholder')"
             :show-word-limit="true"
+          />
+        </a-form-item>
+
+        <a-form-item field="targetApp" required>
+          <template #label><span class="task-field-label app-field-label">{{ t('taskCreate.targetApp') }}</span></template>
+          <a-select
+            v-model="form.targetApp"
+            class="task-target-app-select"
+            :options="targetAppOptions"
+            :placeholder="t('taskCreate.targetAppPlaceholder')"
           />
         </a-form-item>
 
@@ -252,8 +270,9 @@ function cancelCreate() {
 .task-create-form :deep(.arco-form-item) { margin-bottom: 0; }
 .task-drawer-group { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-radius: 2px; background: var(--app-surface); }
 .task-section-heading { margin: 0; color: var(--color-text-1); font-size: 16px; font-weight: 600; line-height: 24px; }
-/* 截止时间日期选择器：随表单拉伸整宽，与名称/描述等控件对齐 */
-.task-drawer-group :deep(.task-deadline-picker) { width: 100%; }
+/* 截止时间日期选择器、目标应用下拉：随表单拉伸整宽，与名称/描述等控件对齐 */
+.task-drawer-group :deep(.task-deadline-picker),
+.task-drawer-group :deep(.task-target-app-select) { width: 100%; }
 
 /* 上传虚线区 + 已传文件行 */
 .task-upload { display: flex; flex-direction: column; gap: 8px; width: 100%; }

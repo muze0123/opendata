@@ -9,8 +9,9 @@ export type TaskTab = 'all' | 'pending' | 'processed' | 'created' | 'involved' |
 /**
  * 来源/目标应用：数据层只存 code，展示文案由 tasks.appLabels.<code> 提供。
  * 这里既是类型来源，也是筛选下拉的可选值，新增应用只改这一行 + 两份文案。
+ * 2026-12-04 用户裁决：任务中心应用参数统一为 OpenData 子应用 HMG / ECOC / BDD。
  */
-export const APP_CODES = ['tianxun', 'tianjian', 'lims', 'csms', 'modelProject', 'tianshu'] as const;
+export const APP_CODES = ['hmg', 'ecoc', 'bdd'] as const;
 export type TaskAppCode = (typeof APP_CODES)[number];
 
 /** 相关项目：同样存 code，展示走 tasks.projectLabels.<code> */
@@ -93,42 +94,42 @@ const makeFlow = (status: TaskStatus, assignees: string[]): TaskFlowNode[] => {
 const seedTasks: TaskRecord[] = [
   {
     id: 'T-20261001', name: '天巡扫描结果复核', description: '请复核天巡扫描结果，确认高危问题已完成闭环。', status: 'pending', priority: 'high',
-    createdAt: '2026-03-29 10:12', updatedAt: '2026-03-30 09:48', deadline: '2026-03-31 18:00', sourceApp: 'tianxun', targetApp: 'tianshu', project: 'aionY', vehicle: 'AION Y', creator: '张三', assignees: ['李四'], copiedUsers: ['王五'],
+    createdAt: '2026-03-29 10:12', updatedAt: '2026-03-30 09:48', deadline: '2026-03-31 18:00', sourceApp: 'hmg', targetApp: 'bdd', project: 'aionY', vehicle: 'AION Y', creator: '张三', assignees: ['李四'], copiedUsers: ['王五'],
     attachments: [{ id: 'a-1', name: '扫描结果复核说明.pdf', size: 1024 * 860, type: 'application/pdf' }], flow: makeFlow('pending', ['李四']), records: [{ id: 'r-1', action: 'submit', operator: '张三', detail: '创建任务并提交', time: '2026-03-29 10:12', duration: '耗时 8 分钟' }], content: '复核零部件固件与 SBOM 一致性，确认无高危漏洞后闭环。', handlingOpinion: '',
   },
   {
     id: 'T-20261002', name: 'TARA 相关项边界确认', description: '确认 TARA 相关项边界及责任分工。', status: 'in-progress', priority: 'medium',
-    createdAt: '2026-03-28 14:00', updatedAt: '2026-03-30 09:12', deadline: '2026-04-02 18:00', sourceApp: 'tianjian', targetApp: 'tianjian', project: 'mtSuvA', vehicle: 'MT-SUV-A', creator: '王五', assignees: ['张三'], copiedUsers: ['李四'],
+    createdAt: '2026-03-28 14:00', updatedAt: '2026-03-30 09:12', deadline: '2026-04-02 18:00', sourceApp: 'ecoc', targetApp: 'ecoc', project: 'mtSuvA', vehicle: 'MT-SUV-A', creator: '王五', assignees: ['张三'], copiedUsers: ['李四'],
     attachments: [], flow: makeFlow('in-progress', ['张三']), records: [{ id: 'r-2', action: 'submit', operator: '王五', detail: '创建任务并提交', time: '2026-03-28 14:00' }, { id: 'r-3', action: 'execute', operator: '张三', detail: '开始处理任务', time: '2026-03-30 09:12' }], content: '梳理 TARA 相关项边界，输出确认结论。', handlingOpinion: '',
   },
   {
     id: 'T-20261003', name: 'LIMS 用例不通过问题跟进', description: '跟进 LIMS 用例不通过问题并完成整改验证。', status: 'pending', priority: 'high',
-    createdAt: '2026-03-29 09:00', updatedAt: '2026-03-29 18:20', deadline: '2026-03-30 18:00', sourceApp: 'lims', targetApp: 'tianshu', project: 'aionY', vehicle: 'AION Y', creator: '张三', assignees: ['林浩'], copiedUsers: [],
+    createdAt: '2026-03-29 09:00', updatedAt: '2026-03-29 18:20', deadline: '2026-03-30 18:00', sourceApp: 'bdd', targetApp: 'bdd', project: 'aionY', vehicle: 'AION Y', creator: '张三', assignees: ['林浩'], copiedUsers: [],
     attachments: [], flow: makeFlow('pending', ['林浩']), records: [{ id: 'r-4', action: 'submit', operator: '张三', detail: '创建任务并提交', time: '2026-03-29 09:00' }], content: '请跟进失败用例，补充问题定位和整改验证结果。', handlingOpinion: '',
   },
   {
     id: 'T-20261004', name: '项目延期申请', description: '确认项目延期申请及后续计划。', status: 'completed', priority: 'medium',
-    createdAt: '2026-03-20 11:00', updatedAt: '2026-03-28 11:30', deadline: '2026-03-25 18:00', sourceApp: 'modelProject', targetApp: 'modelProject', project: 'mtEvB', vehicle: 'MT-EV-B', creator: '李四', assignees: ['张三'], copiedUsers: ['王五'],
+    createdAt: '2026-03-20 11:00', updatedAt: '2026-03-28 11:30', deadline: '2026-03-25 18:00', sourceApp: 'hmg', targetApp: 'hmg', project: 'mtEvB', vehicle: 'MT-EV-B', creator: '李四', assignees: ['张三'], copiedUsers: ['王五'],
     attachments: [], flow: makeFlow('completed', ['张三']), records: [{ id: 'r-5', action: 'submit', operator: '李四', detail: '创建任务并提交', time: '2026-03-20 11:00', duration: '耗时 8 分钟' }, { id: 'r-6', action: 'approve', operator: '张三', detail: '审核通过，任务结束', time: '2026-03-28 11:30', duration: '耗时 15 分钟' }], content: '确认延期原因、影响范围和后续排期。', handlingOpinion: '已确认延期计划。',
   },
   {
     id: 'T-20261005', name: 'CSMS 交付物审批', description: '审批 CSMS 项目交付物。', status: 'rejected', priority: 'low',
-    createdAt: '2026-03-26 09:00', updatedAt: '2026-03-27 16:04', deadline: '2026-04-01 18:00', sourceApp: 'csms', targetApp: 'csms', project: 'mtSedC', vehicle: 'MT-SED-C', creator: '赵六', assignees: ['张三'], copiedUsers: [],
+    createdAt: '2026-03-26 09:00', updatedAt: '2026-03-27 16:04', deadline: '2026-04-01 18:00', sourceApp: 'bdd', targetApp: 'bdd', project: 'mtSedC', vehicle: 'MT-SED-C', creator: '赵六', assignees: ['张三'], copiedUsers: [],
     attachments: [], flow: makeFlow('pending', ['张三']), records: [{ id: 'r-7', action: 'submit', operator: '赵六', detail: '创建任务并提交', time: '2026-03-26 09:00' }, { id: 'r-8', action: 'reject', operator: '张三', detail: '材料不完整，退回补充', time: '2026-03-27 16:04' }], content: '请审批交付物并反馈审批意见。', handlingOpinion: '材料不完整，请补充测试报告。',
   },
   {
     id: 'T-20261006', name: '固件包扫描任务', description: '完成固件包扫描并输出结果。', status: 'cancelled', priority: 'medium',
-    createdAt: '2026-03-24 10:00', updatedAt: '2026-03-26 10:00', deadline: '2026-03-28 18:00', sourceApp: 'tianxun', targetApp: 'tianxun', project: 'aionY', vehicle: 'AION Y', creator: '张三', assignees: ['李四'], copiedUsers: [],
+    createdAt: '2026-03-24 10:00', updatedAt: '2026-03-26 10:00', deadline: '2026-03-28 18:00', sourceApp: 'hmg', targetApp: 'hmg', project: 'aionY', vehicle: 'AION Y', creator: '张三', assignees: ['李四'], copiedUsers: [],
     attachments: [], flow: makeFlow('cancelled', ['李四']), records: [{ id: 'r-9', action: 'submit', operator: '张三', detail: '创建任务并提交', time: '2026-03-24 10:00' }, { id: 'r-10', action: 'cancel', operator: '张三', detail: '任务已作废', time: '2026-03-26 10:00' }], content: '完成固件包扫描任务。', handlingOpinion: '',
   },
   {
     id: 'T-20261007', name: '安全策略评审', description: '评审车型项目安全策略。', status: 'completed', priority: 'urgent',
-    createdAt: '2026-03-21 09:20', updatedAt: '2026-03-24 17:30', deadline: '2026-03-26 18:00', sourceApp: 'modelProject', targetApp: 'tianshu', project: 'mtSuvA', vehicle: 'MT-SUV-A', creator: '周明', assignees: ['王五'], copiedUsers: ['张三'],
+    createdAt: '2026-03-21 09:20', updatedAt: '2026-03-24 17:30', deadline: '2026-03-26 18:00', sourceApp: 'hmg', targetApp: 'bdd', project: 'mtSuvA', vehicle: 'MT-SUV-A', creator: '周明', assignees: ['王五'], copiedUsers: ['张三'],
     attachments: [], flow: makeFlow('completed', ['王五']), records: [{ id: 'r-11', action: 'submit', operator: '周明', detail: '创建任务并提交', time: '2026-03-21 09:20', duration: '耗时 10 分钟' }, { id: 'r-12', action: 'approve', operator: '王五', detail: '审核通过，任务结束', time: '2026-03-24 17:30', duration: '耗时 22 分钟' }], content: '完成安全策略文档评审。', handlingOpinion: '评审通过。',
   },
   {
     id: 'T-20261008', name: '供应商整改项确认', description: '确认供应商整改项闭环状态。', status: 'in-progress', priority: 'medium',
-    createdAt: '2026-03-30 08:40', updatedAt: '2026-03-30 10:20', deadline: '2026-04-04 18:00', sourceApp: 'tianjian', targetApp: 'modelProject', project: 'mtEvB', vehicle: 'MT-EV-B', creator: '张三', assignees: ['林浩'], copiedUsers: ['赵六'],
+    createdAt: '2026-03-30 08:40', updatedAt: '2026-03-30 10:20', deadline: '2026-04-04 18:00', sourceApp: 'ecoc', targetApp: 'hmg', project: 'mtEvB', vehicle: 'MT-EV-B', creator: '张三', assignees: ['林浩'], copiedUsers: ['赵六'],
     attachments: [], flow: makeFlow('in-progress', ['林浩']), records: [{ id: 'r-13', action: 'submit', operator: '张三', detail: '创建任务并提交', time: '2026-03-30 08:40' }], content: '确认供应商整改项是否完成闭环。', handlingOpinion: '',
   },
 ];
@@ -140,8 +141,8 @@ const scenarioTasks = mockStatuses.map((status, index): TaskRecord => ({
   id: `TSK-${String(index + 1).padStart(4, '0')}`,
   name: `任务流程验证 ${index + 1}`,
   status,
-  sourceApp: 'tianshu',
-  targetApp: 'tianshu',
+  sourceApp: APP_CODES[index % APP_CODES.length],
+  targetApp: APP_CODES[(index + 1) % APP_CODES.length],
   vehicle: 'MT-SUV-A / 默认配置',
   assignees: [currentTaskUser],
   attachments: [],
@@ -152,7 +153,7 @@ const scenarioTasks = mockStatuses.map((status, index): TaskRecord => ({
   records: [{ id: `scenario-${index}`, action: status === 'cancelled' ? 'cancel' : status === 'recalled' ? 'recall' : status === 'completed' ? 'finish' : 'submit', operator: currentTaskUser, detail: '', time: '2026-11-09 09:00:00', duration: status === 'completed' ? '耗时 18 分钟' : undefined }],
 }));
 const initialTasks: TaskRecord[] = [...seedTasks.map(task => ({ ...task, createdAt: task.createdAt.length === 16 ? task.createdAt + ':00' : task.createdAt, updatedAt: task.updatedAt.length === 16 ? task.updatedAt + ':00' : task.updatedAt, status: task.status === 'rejected' ? 'pending' as const : task.status })), ...scenarioTasks];
-const TASK_SESSION_KEY = 'opendata-task-session-v2';
+const TASK_SESSION_KEY = 'opendata-task-session-v3';
 function restoreTasks(): TaskRecord[] {
   try {
     const stored: unknown = JSON.parse(sessionStorage.getItem(TASK_SESSION_KEY) ?? 'null');
@@ -207,12 +208,16 @@ export function updateTaskStatus(task: TaskRecord, status: TaskStatus, action: T
 
 export interface CreateTaskDrawerInput {
   taskName: string;
+  targetApp: TaskAppCode;
   taskDescription?: string;
   priority: TaskPriority;
   deadline?: string;
   attachments?: { name: string; size: number }[];
   requestId?: string;
 }
+
+/** 新建任务在 OpenData 主应用发起，来源应用固定为 HMG；目标应用由抽屉指定。 */
+const DEFAULT_SOURCE_APP: TaskAppCode = 'hmg';
 
 /**
  * 创建时由服务端自动匹配唯一生效流程；无流程直接完成，有流程固定实例快照。
@@ -223,7 +228,7 @@ export async function createTaskFromDrawer(input: CreateTaskDrawerInput): Promis
   type StartedInstance = { id: string; definition: Definition; status: string; tasks: { id: string; node: Definition['nodes'][number]; assignees: string[]; status: string }[] };
   const submission = await api<{ status: string; approvalResult: 'approved' | 'pending'; approvalRequired: boolean; instance?: StartedInstance }>('submissions', 'POST', {
     requestId: input.requestId ?? crypto.randomUUID(), platformCode: 'opendata', formCode: 'task-center',
-    context: { formData: { name: input.taskName, priority: input.priority, description: input.taskDescription ?? '', deadline: input.deadline ?? '', creator: currentTaskUser, status: 'pending' } },
+    context: { formData: { name: input.taskName, priority: input.priority, description: input.taskDescription ?? '', deadline: input.deadline ?? '', creator: currentTaskUser, status: 'pending', sourceApp: DEFAULT_SOURCE_APP, targetApp: input.targetApp } },
   });
   const instance = submission.instance;
   const snapshot = instance?.definition;
@@ -247,7 +252,7 @@ export async function createTaskFromDrawer(input: CreateTaskDrawerInput): Promis
     createdAt: timestamp,
     updatedAt: timestamp,
     deadline: input.deadline || '',
-    sourceApp: 'tianshu', targetApp: 'tianshu', project: 'aionY', vehicle: 'AION Y',
+    sourceApp: DEFAULT_SOURCE_APP, targetApp: input.targetApp, project: 'aionY', vehicle: 'AION Y',
     creator: currentTaskUser,
     assignees: instance?.tasks.filter(item => item.status !== 'completed').flatMap(item => item.assignees) ?? [],
     copiedUsers: [],
