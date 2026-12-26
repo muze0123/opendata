@@ -264,7 +264,7 @@ const sorted = computed(() => {
 });
 /* 分页（DESIGN.md · Pagination）：共 N 项 → 每页条数 → 页码（5 页滑动窗口）→ 跳至 */
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = ref(20);
 const jumpPage = ref(1);
 const totalPages = computed(() => Math.max(1, Math.ceil(sorted.value.length / pageSize.value)));
 const pagedRows = computed(() => sorted.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
@@ -454,7 +454,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
         <span class="pagination-total">{{ t('vehicles.total', { count: filtered.length }) }}</span>
         <div class="pagination-pages">
           <a-select class="app-page-size" :model-value="pageSize" :aria-label="t('vehicles.pageSizeAria')" @update:model-value="handlePageSizeChange">
-            <a-option v-for="size in [10, 50, 100, 500]" :key="size" :value="size">{{ t('vehicles.perPage', { count: size }) }}</a-option>
+            <a-option v-for="size in [10, 20, 50, 100, 500]" :key="size" :value="size">{{ t('vehicles.perPage', { count: size }) }}</a-option>
           </a-select>
           <button class="pagination-arrow" type="button" :disabled="page === 1" :aria-label="t('vehicles.previous')" @click="setPage(page - 1)"><IconLeft /></button>
           <button v-for="number in pageNumbers" :key="number" class="pagination-number" :class="{ active: page === number }" type="button" :aria-current="page === number ? 'page' : undefined" @click="setPage(number)">{{ number }}</button>

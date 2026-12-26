@@ -284,7 +284,7 @@ const filteredUsers = computed<UserRecord[]>(() => {
 
 /* ----------------------------- 分页（沿用审计列表契约） ----------------------------- */
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = ref(20);
 const jumpPage = ref(1);
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredUsers.value.length / pageSize.value)));
 const pagedUsers = computed(() =>

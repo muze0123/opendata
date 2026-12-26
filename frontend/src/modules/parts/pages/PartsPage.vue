@@ -10,10 +10,11 @@ import BrandItemsEditor from '../components/BrandItemsEditor.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import ColumnSettingsPopover, { type ColumnSettingsItem } from '../../../shared/components/ColumnSettingsPopover.vue';
 import { freezeEdgeColumns } from '../../../shared/tableColumns';
+import { sanitizeVersionInput, isValidVersionValue } from '../../../shared/versionInput';
 import AppPagination from '../../../design/components/AppPagination.vue';
 import AppDetailHeader from '../../../design/components/AppDetailHeader.vue';
 import AppStatusTag from '../../../design/components/AppStatusTag.vue';
-import { statusRole } from '../../../shared/status';
+import { statusRole, type StatusRole } from '../../../shared/status';
 import emptyDot from '../../../assets/parts-empty-dot.svg';
 import { usePartsStore } from '../stores/parts';
 import { exportParts, importParts, partsTemplateBlob, PART_SHEET_FIELDS } from '../data/spreadsheet';
@@ -199,7 +200,7 @@ const filtered = computed(() => rows.value.filter(row =>
   within(applied.value.updatedDates, row.updatedAt.slice(0, 10)),
 ));
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = ref(20);
 /* ---------------------------------------- 列排序（所有字段升/降序，2026-12-03 用户裁决） */
 /** 排序在过滤后、分页前的数据层完成；Arco 列 sorter:true 只负责图标与方向（DESIGN.md · Table 排序条款）。 */
 const sortField = ref<ColumnKey>();
@@ -243,6 +244,14 @@ const timeline = computed(() => detail.value ? partTimeline(detail.value) : []);
 function statusLabel(status: PartStatus | '') { return status ? t(`parts.statuses.${status}`) : t('parts.draft'); }
 function statusTag(status: PartStatus | '') { return statusRole(status || 'draft', 'certificates'); }
 function eventLabel(action: string) { return t(`parts.events.${action}`); }
+/** 关联任务摘要使用任务域自身四/五态（与零部件状态解耦，2026-12-25 裁决）：词条走 businessTasks.statuses.*，
+    角色映射与业务任务模块一致（pending=neutral / in-progress=info / completed=success / recalled、cancelled=neutral）。
+    statusRole 的 COMMON 表用驼峰 inProgress 键，'in-progress' 连字符键不命中，故此处自带映射，不依赖域回退。 */
+function taskStatusLabel(status: string) { return t(`businessTasks.statuses.${status}`) || status; }
+function taskStatusTag(status: string) {
+  const roles: Record<string, StatusRole> = { pending: 'neutral', 'in-progress': 'info', completed: 'success', recalled: 'neutral', cancelled: 'neutral' };
+  return roles[status] ?? 'neutral';
+}
 
 const columns = computed(() => freezeEdgeColumns([
   ...columnSettings.value.filter(item => item.visible).map(item => ({
@@ -318,6 +327,11 @@ const fieldRules = computed(() => Object.fromEntries(requiredFields.map(field =>
 ]])));
 const rules = computed(() => ({
   ...fieldRules.value,
+  // 零部件证书版本号：仅英文、数字及特殊符号（不支持中文），输入实时过滤，此处校验兜底历史/程序化中文值。
+  certificateVersion: [
+    ...fieldRules.value.certificateVersion,
+    { validator: (value: string, callback: (error?: string) => void) => callback(isValidVersionValue(String(value ?? '')) ? undefined : t('common.versionCharsOnly')) },
+  ],
   // 商标必填：至少一行有名称文本或已上传图片；required:true 仅负责渲染 Arco 必填星号。
   brand: [
     { required: true, message: t('parts.brandRequired') },
@@ -330,7 +344,7 @@ const rules = computed(() => ({
   ],
 }));
 
-/** 附件文件类型图标：PDF 用专用图标，其余（png/doc/docx）用通用文件图标，与法规附件行一致。 */
+/** 附件文件类型图标：PDF 用专用图标，png 用通用文件图标，与法规附件行一致。 */
 function attachmentIcon(fileName: string) {
   return fileName.toLowerCase().endsWith('.pdf') ? IconFilePdf : IconFile;
 }
@@ -339,7 +353,7 @@ function chooseAttachment() {
   if (form.certificateFiles.length >= MAX_CERTIFICATE_FILES) return;
   if (certificateInput.value) { certificateInput.value.value = ''; certificateInput.value.click(); }
 }
-/** 支持一次选择多份证书文档：格式 png/pdf/doc/docx、单份 ≤20MB、总数不超过 5 份。 */
+/** 支持一次选择多份证书文档：格式 png/pdf（2026-12-26 用户裁决收窄，word 不再支持）、单份 ≤20MB、总数不超过 5 份。 */
 function selectAttachments(event: Event) {
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files ?? []);
@@ -348,7 +362,7 @@ function selectAttachments(event: Event) {
   let invalid = false;
   const accepted: PartAttachment[] = [];
   for (const file of files) {
-    if (!/\.(png|pdf|doc|docx)$/i.test(file.name) || file.size > 20 * 1024 * 1024) { invalid = true; continue; }
+    if (!/\.(png|pdf)$/i.test(file.name) || file.size > 20 * 1024 * 1024) { invalid = true; continue; }
     accepted.push({ name: file.name, file });
   }
   if (invalid) Message.error(t('parts.fileError'));
@@ -665,68 +679,70 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
         </template>
       </AppDetailHeader>
       <template v-if="detail">
-        <!-- 区块头统一 block-header：标题下 1px 分隔线（DESIGN.md · 详情子页面内容区块头，同证书/法规详情） -->
-        <section class="region">
+        <!-- 基本信息三个分块拆为独立区块（2026-12-26 用户裁决）：基础信息 / 证书信息 / 其他信息
+             各自独立 section.region（白色业务面板），区块间 12px 模块间距（DESIGN.md · Content-region module gap）；
+             每块带统一 block-header 分隔线契约，与关联任务 / 处理时间线区块同构。 -->
+        <section class="region" :aria-label="t('parts.basicBlock')">
           <header class="block-header">
-            <h3>{{ t('parts.basic') }}</h3>
+            <h3>{{ t('parts.basicBlock') }}</h3>
           </header>
-          <!-- 基本信息分块展示（2026-12-25 用户裁决）：基础信息 → 证书信息 → 其他信息 -->
-          <div class="part-detail-block">
-            <h4 class="part-detail-block-title">{{ t('parts.basicBlock') }}</h4>
-            <dl class="app-detail-list part-basic-fields">
-              <div v-for="field in ['code', 'name', 'brand', 'model', 'regulationCode', 'manufacturer'] as const" :key="field" class="app-detail-row">
-                <dt class="app-detail-label">{{ t(`parts.${field}`) }}</dt>
-                <dd class="app-detail-value">
-                  <div v-if="field === 'brand' && detailBrandItems.length" class="part-brand-preview">
-                    <template v-for="(item, index) in detailBrandItems" :key="item.id">
-                      <span v-if="index" class="part-brand-separator" aria-hidden="true">、</span>
-                      <span v-if="item.type === 'image'" class="part-brand-preview-value">
-                        <a-image v-if="brandImageUrl(item)" :src="brandImageUrl(item)" :alt="item.image?.name || t('parts.brandType.image')" :width="40" :height="40" fit="contain" class="part-brand-preview-img" />
-                        <span v-else class="part-brand-missing" :title="t('parts.fileUnavailable')">{{ item.image?.name }}</span>
-                      </span>
-                      <span v-else class="part-brand-preview-value">{{ item.value.trim() }}</span>
-                    </template>
-                  </div>
-                  <template v-else>{{ field === 'brand' ? '—' : (detail[field] || '—') }}</template>
-                </dd>
-              </div>
-            </dl>
-          </div>
+          <dl class="app-detail-list part-basic-fields">
+            <div v-for="field in ['code', 'name', 'brand', 'model', 'regulationCode', 'manufacturer'] as const" :key="field" class="app-detail-row">
+              <dt class="app-detail-label">{{ t(`parts.${field}`) }}</dt>
+              <dd class="app-detail-value">
+                <div v-if="field === 'brand' && detailBrandItems.length" class="part-brand-preview">
+                  <template v-for="(item, index) in detailBrandItems" :key="item.id">
+                    <span v-if="index" class="part-brand-separator" aria-hidden="true">、</span>
+                    <span v-if="item.type === 'image'" class="part-brand-preview-value">
+                      <a-image v-if="brandImageUrl(item)" :src="brandImageUrl(item)" :alt="item.image?.name || t('parts.brandType.image')" :width="40" :height="40" fit="contain" class="part-brand-preview-img" />
+                      <span v-else class="part-brand-missing" :title="t('parts.fileUnavailable')">{{ item.image?.name }}</span>
+                    </span>
+                    <span v-else class="part-brand-preview-value">{{ item.value.trim() }}</span>
+                  </template>
+                </div>
+                <template v-else>{{ field === 'brand' ? '—' : (detail[field] || '—') }}</template>
+              </dd>
+            </div>
+          </dl>
+        </section>
 
-          <div class="part-detail-block">
-            <h4 class="part-detail-block-title">{{ t('parts.certificateBlock') }}</h4>
-            <dl class="app-detail-list part-basic-fields">
-              <div v-for="field in ['issueDate', 'issuer', 'agency', 'validUntil', 'certificateNo', 'certificateVersion'] as const" :key="field" class="app-detail-row">
-                <dt class="app-detail-label">{{ t(`parts.${field}`) }}</dt>
-                <dd class="app-detail-value">{{ detail[field] || '—' }}</dd>
-              </div>
-              <!-- 证书文档：0–5 份，逐份提供预览/下载 -->
-              <div class="app-detail-row">
-                <dt class="app-detail-label">{{ t('parts.certificate') }}</dt>
-                <dd class="app-detail-value">
-                  <div v-if="(detail.certificateFiles ?? []).length" class="part-file-cell">
-                    <div v-for="(file, index) in detail.certificateFiles" :key="`${file.name}-${index}`" class="part-file-actions">
-                      <component :is="attachmentIcon(file.name)" :size="16" class="part-file-type" />
-                      <span class="part-file-name">{{ file.name }}</span>
-                      <a-button type="text" :aria-label="t('parts.filePreview')" :title="t('parts.filePreview')" @click="previewAttachment(file)"><template #icon><IconEye :size="16" /></template></a-button>
-                      <a-button type="text" :aria-label="t('parts.downloadFile')" :title="t('parts.downloadFile')" @click="downloadAttachment(file)"><template #icon><IconDownload :size="16" /></template></a-button>
-                    </div>
+        <section class="region" :aria-label="t('parts.certificateBlock')">
+          <header class="block-header">
+            <h3>{{ t('parts.certificateBlock') }}</h3>
+          </header>
+          <dl class="app-detail-list part-basic-fields">
+            <div v-for="field in ['issueDate', 'issuer', 'agency', 'validUntil', 'certificateNo', 'certificateVersion'] as const" :key="field" class="app-detail-row">
+              <dt class="app-detail-label">{{ t(`parts.${field}`) }}</dt>
+              <dd class="app-detail-value">{{ detail[field] || '—' }}</dd>
+            </div>
+            <!-- 证书文档：0–5 份，逐份提供预览/下载 -->
+            <div class="app-detail-row">
+              <dt class="app-detail-label">{{ t('parts.certificate') }}</dt>
+              <dd class="app-detail-value">
+                <div v-if="(detail.certificateFiles ?? []).length" class="part-file-cell">
+                  <div v-for="(file, index) in detail.certificateFiles" :key="`${file.name}-${index}`" class="part-file-actions">
+                    <component :is="attachmentIcon(file.name)" :size="16" class="part-file-type" />
+                    <span class="part-file-name">{{ file.name }}</span>
+                    <a-button type="text" :aria-label="t('parts.filePreview')" :title="t('parts.filePreview')" @click="previewAttachment(file)"><template #icon><IconEye :size="16" /></template></a-button>
+                    <a-button type="text" :aria-label="t('parts.downloadFile')" :title="t('parts.downloadFile')" @click="downloadAttachment(file)"><template #icon><IconDownload :size="16" /></template></a-button>
                   </div>
-                  <span v-else>—</span>
-                </dd>
-              </div>
-            </dl>
-          </div>
+                </div>
+                <span v-else>—</span>
+              </dd>
+            </div>
+          </dl>
+        </section>
 
-          <div class="part-detail-block">
-            <h4 class="part-detail-block-title">{{ t('parts.otherBlock') }}</h4>
-            <dl class="app-detail-list part-basic-fields">
-              <div v-for="field in ['status', 'creator', 'createdAt', 'updater', 'updatedAt', 'disabledAt'] as const" :key="field" class="app-detail-row">
-                <dt class="app-detail-label">{{ t(field === 'status' ? 'parts.status' : `parts.${field}`) }}</dt>
-                <dd class="app-detail-value"><AppStatusTag v-if="field === 'status'" :role="statusTag(detail.status)" :label="statusLabel(detail.status)" /><template v-else-if="field === 'disabledAt'">{{ detail.disabledAt || '—' }}</template><template v-else>{{ detail[field] || '—' }}</template></dd>
-              </div>
-            </dl>
-          </div>
+        <section class="region" :aria-label="t('parts.otherBlock')">
+          <header class="block-header">
+            <h3>{{ t('parts.otherBlock') }}</h3>
+          </header>
+          <dl class="app-detail-list part-basic-fields">
+            <div v-for="field in ['status', 'creator', 'createdAt', 'updater', 'updatedAt', 'disabledAt'] as const" :key="field" class="app-detail-row">
+              <dt class="app-detail-label">{{ t(field === 'status' ? 'parts.status' : `parts.${field}`) }}</dt>
+              <dd class="app-detail-value"><AppStatusTag v-if="field === 'status'" :role="statusTag(detail.status)" :label="statusLabel(detail.status)" /><template v-else-if="field === 'disabledAt'">{{ detail.disabledAt || '—' }}</template><template v-else>{{ detail[field] || '—' }}</template></dd>
+            </div>
+          </dl>
         </section>
 
         <!-- 版本信息区块按用户要求隐藏，保留代码以便后续恢复 -->
@@ -738,7 +754,7 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
           <header class="block-header"><h3>{{ t('parts.relatedTasks') }}</h3></header>
           <a-table :columns="taskColumns" :data="detail.relatedTasks ?? []" :pagination="false" :bordered="false" :scroll="{ x: 1150 }" row-key="id">
             <template #priority="{ record }">{{ priorityLabel(record.priority) }}</template>
-            <template #status="{ record }"><AppStatusTag :role="statusTag(record.status)" :label="statusLabel(record.status)" /></template>
+            <template #status="{ record }"><AppStatusTag :role="taskStatusTag(record.status)" :label="taskStatusLabel(record.status)" /></template>
             <template #actions="{ record }"><router-link :to="`/data/parts/${detail.id}/relations/tasks/${record.id}`">{{ t('parts.detail') }}</router-link></template>
             <template #empty><a-empty :description="t('parts.noTasks')" /></template>
           </a-table>
@@ -862,14 +878,16 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
           <BrandItemsEditor v-else-if="field === 'brand'" v-model="form.brand" :label="t('parts.brand')" @update:model-value="formRef?.clearValidate('brand')" />
           <a-date-picker v-else-if="field === 'issueDate'" v-model="form.issueDate" :placeholder="t('parts.inputPlaceholder.issueDate')" class="part-full-control" />
           <a-date-picker v-else-if="field === 'validUntil'" v-model="form.validUntil" :placeholder="t('parts.inputPlaceholder.validUntil')" class="part-full-control" />
+          <!-- 版本号输入（全局规范）：仅英文、数字及特殊符号，中文实时剥除；带字数计数与占位文案。 -->
+          <a-input v-else-if="field === 'certificateVersion'" v-model="form.certificateVersion" :max-length="200" show-word-limit :placeholder="t('parts.inputPlaceholder.certificateVersion')" @input="form.certificateVersion = sanitizeVersionInput(String($event ?? ''))" />
           <a-input v-else v-model="form[field]" :max-length="200" show-word-limit :placeholder="t(`parts.inputPlaceholder.${field}`)" />
         </a-form-item>
 
-        <!-- 证书文档：纯附件上传，最多 5 份（2026-12-25 用户裁决）；png/pdf/word、单份 ≤20MB。位于有效期至之后、版本说明之前。 -->
+        <!-- 证书文档：纯附件上传，最多 5 份（2026-12-25 用户裁决）；png/pdf（2026-12-26 收窄，word 不再支持）、单份 ≤20MB。位于有效期至之后、版本说明之前。 -->
         <a-form-item field="certificateFiles">
           <template #label><span class="app-field-label">{{ t('parts.certificate') }}</span></template>
           <div class="part-upload">
-            <input ref="certificateInput" type="file" accept=".png,.pdf,.doc,.docx" multiple hidden @change="selectAttachments($event)" />
+            <input ref="certificateInput" type="file" accept=".png,.pdf" multiple hidden @change="selectAttachments($event)" />
             <div v-if="form.certificateFiles.length < MAX_CERTIFICATE_FILES" class="part-upload-row">
               <a-button class="app-btn-neutral" @click="chooseAttachment()"><template #icon><IconUpload :size="16" /></template>{{ t('parts.uploadFile') }}</a-button>
               <span class="part-upload-hint">{{ t('parts.fileHint') }}</span>
@@ -973,7 +991,9 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
 </template>
 
 <style scoped>
-.parts-page { display: grid; gap: 16px; min-width: 0; }
+/* 页面容器：详情子页面区块间 12px 模块间距（DESIGN.md · Content-region module gap / Full-site spacing
+   implementation——相邻白色业务面板一律 12px）；列表页筛选区与列表区同为相邻内容区块，同口径。 */
+.parts-page { display: grid; gap: var(--mt-ds-space-3); min-width: 0; }
 .parts-page.parts-list-page { grid-template-rows: auto minmax(0, 1fr); }
 .region { padding: 16px; background: var(--app-surface); min-width: 0; }
 .initial { min-height: calc(100dvh - 88px); display: flex; align-items: center; flex-direction: column; padding-top: clamp(80px, 20vh, 204px); box-sizing: border-box; }
@@ -1009,8 +1029,11 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 .part-form .part-code-editor :deep(.part-code-variable .arco-input::placeholder) { color: var(--color-text-3); }
 .part-attach-item :deep(.arco-form-item-content) { flex-direction: column; align-items: stretch; }
 .part-upload { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin-top: 8px; width: 100%; }
-.part-upload-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }
-.part-upload-hint { margin: 0; color: var(--color-text-3); font-size: 12px; line-height: 20px; }
+/* 上传按钮与格式提示同行（2026-12-26 用户裁决）：提示固定在上传按钮右侧占满剩余宽度并自行换行，
+   不再因缺口 6px 被 flex-wrap 挤到按钮下方。 */
+.part-upload-row { display: flex; align-items: center; flex-wrap: nowrap; gap: 12px; width: 100%; min-width: 0; }
+.part-upload-row > .arco-btn { flex: none; }
+.part-upload-hint { flex: 1 1 0; min-width: 0; margin: 0; color: var(--color-text-3); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
 .part-uploaded { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
 .part-uploaded-name { color: var(--color-text-1); font-size: 14px; overflow-wrap: anywhere; }
 /* 已上传文件行（2026-11-23 对齐法规 .reg-file-*）：图标+文件名占满+× mini 按钮居右 */
@@ -1032,9 +1055,6 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 .part-brand-preview-type { flex: none; color: var(--color-text-3); }
 .part-brand-preview-value { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .part-brand-preview-img { flex: none; overflow: hidden; border: 1px solid var(--app-control-border); border-radius: var(--mt-ds-control-radius); }
-/* 基本信息分块（2026-12-25 用户裁决）：基础信息 / 证书信息 / 其他信息，块间 1px 分隔线 */
-.part-detail-block + .part-detail-block { margin-top: var(--mt-ds-space-4); padding-top: var(--mt-ds-space-4); border-top: 1px solid var(--app-divider); }
-.part-detail-block-title { margin: 0 0 var(--mt-ds-space-3); color: var(--color-text-1); font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-title); line-height: var(--mt-ds-line-body); }
 /* 基本信息：与证书详情一致的三列栅栏（16px gap），行内标签值 baseline 对齐 */
 .part-basic-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--mt-ds-space-4); margin: 0; text-align: left; }
 .part-basic-fields .app-detail-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--mt-ds-space-2); min-width: 0; }

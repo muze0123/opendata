@@ -18,7 +18,7 @@ const tasks = computed(() => part.value?.relatedTasks ?? []);
 const task = computed(() => tasks.value.find(item => item.id === route.params.taskId));
 const timeline = computed(() => part.value ? partTimeline(part.value) : []);
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = ref(20);
 watch(() => route.params.id, () => { page.value = 1; });
 const pagedTasks = computed(() => tasks.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value));
 const partFields = computed(() => {

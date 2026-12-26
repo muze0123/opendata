@@ -49,7 +49,7 @@ async function save() {
 }
 const filters = reactive({ name: String(route.query.name ?? ''), description: String(route.query.description ?? '') });
 const page = computed({ get: () => Math.max(1, Number(route.query.page) || 1), set: value => { void router.replace({ query: { ...route.query, page: value } }); } });
-const pageSize = computed({ get: () => [10,50,100,500].includes(Number(route.query.size)) ? Number(route.query.size) : 10, set: value => { void router.replace({ query: { ...route.query, size: value, page: 1 } }); } });
+const pageSize = computed({ get: () => [10,20,50,100,500].includes(Number(route.query.size)) ? Number(route.query.size) : 20, set: value => { void router.replace({ query: { ...route.query, size: value, page: 1 } }); } });
 function search(reset = false) { if (reset) Object.assign(filters, { name: '', description: '' }); void router.replace({ query: { ...route.query, ...filters, page: 1 } }); }
 const records = computed(() => roles.map(role => ({ ...role, description: store.configs.find(item => item.id === role.id)?.description ?? '' })).filter(role => role.name.toLocaleLowerCase().includes(String(route.query.name ?? '').toLocaleLowerCase()) && role.description.toLocaleLowerCase().includes(String(route.query.description ?? '').toLocaleLowerCase())));
 const totalPages = computed(() => Math.max(1, Math.ceil(records.value.length / pageSize.value)));
@@ -90,7 +90,7 @@ const title = computed(() => readOnly.value ? t('roleManagement.detail') : editi
         </a-table>
         <nav class="role-pagination app-pagination" :aria-label="t('audit.table.navigation')">
           <span class="pagination-total">{{ t('audit.pagination.total', { count: records.length }) }}</span>
-          <div class="pagination-pages"><a-select v-model="pageSize" class="app-page-size" :aria-label="t('audit.table.pageSize')"><a-option v-for="size in [10,50,100,500]" :key="size" :value="size">{{ t('audit.pagination.perPage', { count: size }) }}</a-option></a-select>
+          <div class="pagination-pages"><a-select v-model="pageSize" class="app-page-size" :aria-label="t('audit.table.pageSize')"><a-option v-for="size in [10,20,50,100,500]" :key="size" :value="size">{{ t('audit.pagination.perPage', { count: size }) }}</a-option></a-select>
           <button class="pagination-arrow" :disabled="page === 1" :aria-label="t('audit.pagination.previous')" @click="setPage(page - 1)"><IconLeft /></button><button v-for="number in pageNumbers" :key="number" class="pagination-number" :class="{ active: number === page }" :aria-current="number === page ? 'page' : undefined" @click="setPage(number)">{{ number }}</button><button class="pagination-arrow" :disabled="page >= totalPages" :aria-label="t('audit.pagination.next')" @click="setPage(page + 1)"><IconRight /></button></div>
           <span>{{ t('audit.pagination.jumpTo') }}</span><a-input-number class="app-page-jump" :model-value="page" :min="1" :max="totalPages" :hide-button="true" :aria-label="t('audit.pagination.jumpTo')" @change="setPage" /><span>{{ t('audit.pagination.totalPages', { count: totalPages }) }}</span>
         </nav>

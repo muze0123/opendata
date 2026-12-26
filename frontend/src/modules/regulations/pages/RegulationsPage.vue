@@ -3,17 +3,15 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useRouter, onBeforeRouteLeave } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Message, type TableColumnData } from '@arco-design/web-vue';
-import { IconDownload, IconPlus, IconSearch, IconRefresh, IconMore, IconFilter, IconSettings, IconFile, IconFilePdf, IconClose } from '@arco-design/web-vue/es/icon';
-import ExcelJS from 'exceljs';
+import { IconPlus, IconSearch, IconRefresh, IconMore, IconFilter, IconSettings, IconFile, IconFilePdf, IconClose } from '@arco-design/web-vue/es/icon';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
-import { useTaskCenterStore } from '../../task-center/stores/taskCenter';
 import ColumnSettingsPopover, { type ColumnSettingsItem } from '../../../shared/components/ColumnSettingsPopover.vue';
 import { freezeEdgeColumns } from '../../../shared/tableColumns';
+import { sanitizeVersionInput, isValidVersionValue } from '../../../shared/versionInput';
 import AppPagination from '../../../design/components/AppPagination.vue';
 import { regulationRows, initialRegulations, REGION_CODES, REGION_COUNTRIES, STATUS_CODES, type Regulation, type RegionCode } from '../data/regulations';
 import { regulationLabel } from '../labels';
 const { t, locale } = useI18n();
-const taskCenter = useTaskCenterStore();
 const rows = regulationRows;
 const router = useRouter();
 const filters = reactive({ keyword: '', region: '', country: '', status: '', creator: '', dates: [] as string[], updater: '', updatedDates: [] as string[] });
@@ -264,6 +262,7 @@ function submit() {
       const empty = field === 'region' || field === 'country' ? !form[field] : !form[field].trim();
       if (empty) errors[field] = requiredError(field);
     }
+    if (!errors.version && !isValidVersionValue(form.version)) errors.version = t('common.versionCharsOnly');
     if (!form.attachments.length) errors.attachments = t('common.requiredUpload', { field: t('regulations.regulationFile') });
     if (!Object.keys(errors).length && rows.value.some(row => row.id !== form.id && row.code.trim().toLowerCase() === form.code.trim().toLowerCase() && row.version.trim().toLowerCase() === form.version.trim().toLowerCase())) {
       errors.version = t('regulations.duplicate');
@@ -298,38 +297,12 @@ function upload(event: Event) {
   // 上传成功后清除附件必传错误提示（2026-11-20 用户裁决：错误状态需随满足条件即时消解）
   if (form.attachments.length) clearFieldError('attachments');
 }
-// 法规导入功能已按 2026-12-25 裁决取消；仅保留导出。
+// 法规导入 / 导出功能已按 2026-12-25 裁决取消。
 const deleteTarget = ref<Regulation>();
 function removeRegulation() {
   rows.value = rows.value.filter(row => row.id !== deleteTarget.value?.id);
   deleteTarget.value = undefined;
   Message.success(t('regulations.deleted'));
-}
-const transferKeys = ['code', 'name', 'region', 'country', 'version', 'note'] as const;
-const exportOpen = ref(false);
-const exporting = ref(false);
-function taskTime() { return new Date().toLocaleString('sv-SE'); }
-function requestExport() {
-  if (!records.value.length) { Message.info(t('regulations.exportEmpty')); return; }
-  exportOpen.value = true;
-}
-async function exportData() {
-  if (exporting.value) return;
-  exporting.value = true;
-  try {
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Regulations');
-    sheet.addRow([...transferKeys]);
-    records.value.forEach(row => sheet.addRow(transferKeys.map(key => row[key])));
-    const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const time = taskTime();
-    taskCenter.addDownloadTask({ id: crypto.randomUUID(), module: 'regulation', fileStamp: time.replace(/\D/g, ''), operator: '—', time, status: 'success', fileUrl: URL.createObjectURL(blob), fileName: `法规_${time.slice(0, 10)}.xlsx` });
-    exportOpen.value = false;
-    Message.success(t('regulations.exportSuccess'));
-    taskCenter.open('download');
-  } catch { Message.error(t('regulations.transferError')); }
-  finally { exporting.value = false; }
 }
 </script>
 
@@ -358,7 +331,7 @@ async function exportData() {
     </div>
     <section class="list-panel" :aria-label="t('regulations.list')">
         <div class="toolbar"><a-space>
-          <a-button type="primary" @click="open('create')"><template #icon><IconPlus /></template>{{ t('regulations.create') }}</a-button><a-button class="app-btn-neutral" @click="requestExport"><template #icon><IconDownload /></template>{{ t('regulations.export') }}</a-button></a-space>
+          <a-button type="primary" @click="open('create')"><template #icon><IconPlus /></template>{{ t('regulations.create') }}</a-button></a-space>
           <ColumnSettingsPopover v-model:visible="columnSettingsOpen" :items="columnSettingsItems" :default-items="defaultColumnItems" :title="t('regulations.columnSettings')" :list-aria-label="t('regulations.columnListAria')" :show-label="t('regulations.show')" :restore-label="t('regulations.restore')" @change="onColumnSettingsChanged">
             <a-tooltip :content="t('regulations.columnSettings')"><a-button class="app-btn-neutral column-icon-button" :aria-label="t('regulations.columnSettings')"><IconSettings :size="16" /></a-button></a-tooltip>
           </ColumnSettingsPopover>
@@ -401,7 +374,7 @@ async function exportData() {
           <!-- 2026-12-25 裁决：新增/编辑抽屉不展示只读系统编号；法规编号允许重复，版本号在相同编号下唯一；长度统一 200 -->
           <a-form-item :validate-status="fieldErrors.code ? 'error' : undefined" :help="fieldErrors.code || undefined"><template #label><span class="required">*</span><span class="app-field-label">{{ t('regulations.code') }}</span></template><a-input v-model="form.code" :max-length="200" show-word-limit :placeholder="t('regulations.placeholderCode')" @input="clearFieldError('code'); clearFieldError('version')" /></a-form-item>
           <a-form-item :validate-status="fieldErrors.name ? 'error' : undefined" :help="fieldErrors.name || undefined"><template #label><span class="required">*</span><span class="app-field-label">{{ t('regulations.name') }}</span></template><a-input v-model="form.name" :max-length="200" show-word-limit :placeholder="t('regulations.placeholderName')" @input="clearFieldError('name')" /></a-form-item>
-          <a-form-item :validate-status="fieldErrors.version ? 'error' : undefined" :help="fieldErrors.version || undefined"><template #label><span class="required">*</span><span class="app-field-label">{{ t('regulations.version') }}</span></template><a-input v-model="form.version" :max-length="200" show-word-limit :placeholder="t('regulations.placeholderVersion')" @input="clearFieldError('version')" /></a-form-item>
+          <a-form-item :validate-status="fieldErrors.version ? 'error' : undefined" :help="fieldErrors.version || undefined"><template #label><span class="required">*</span><span class="app-field-label">{{ t('regulations.version') }}</span></template><a-input v-model="form.version" :max-length="200" show-word-limit :placeholder="t('regulations.placeholderVersion')" @input="form.version = sanitizeVersionInput(String($event ?? '')); clearFieldError('version')" /></a-form-item>
           <a-form-item :validate-status="fieldErrors.region ? 'error' : undefined" :help="fieldErrors.region || undefined"><template #label><span class="required">*</span><span class="app-field-label">{{ t('regulations.region') }}</span></template><a-select v-model="form.region" allow-search allow-clear :placeholder="t('regulations.placeholderRegion')" :aria-label="t('regulations.region')" @change="onRegionChange"><a-option v-for="code in REGION_CODES" :key="code" :value="code">{{ regulationLabel(t,code) }}</a-option></a-select></a-form-item>
           <a-form-item :validate-status="fieldErrors.country ? 'error' : undefined" :help="fieldErrors.country || undefined"><template #label><span class="required">*</span><span class="app-field-label">{{ t('regulations.country') }}</span></template><div class="reg-country-cell" :class="{ 'is-disabled-gate': !form.region }" @click="onCountryDisabledClick"><a-select v-model="form.country" :disabled="!form.region" allow-search allow-clear :placeholder="t('regulations.placeholderCountry')" :aria-label="t('regulations.country')" @change="clearFieldError('country')"><a-option v-for="code in countryOptionsOf(form.region)" :key="code" :value="code">{{ regulationLabel(t,code) }}</a-option></a-select></div></a-form-item>
           <a-form-item><template #label><span class="app-field-label">{{ t('regulations.note') }}</span></template><a-textarea v-model="form.note" :max-length="200" show-word-limit :placeholder="t('regulations.placeholderNote')" /></a-form-item>
@@ -421,7 +394,6 @@ async function exportData() {
     <ConfirmDialog :visible="Boolean(deleteTarget)" :title="t('regulations.deleteTitle', { name: deleteTarget?.name ?? '' })" :description="t('regulations.deleteDescription')" @update:visible="deleteTarget = $event ? deleteTarget : undefined" @confirm="removeRegulation" />
     <ConfirmDialog :visible="Boolean(withdrawTarget)" icon="question" :title="t('regulations.withdrawTitle', { name: withdrawTarget?.name ?? '' })" :description="t('regulations.withdrawDescription')" :ok-text="t('regulations.withdraw')" @update:visible="withdrawTarget = $event ? withdrawTarget : undefined" @confirm="confirmWithdraw" />
     <ConfirmDialog :visible="discard" @update:visible="discard = $event; if (!$event) cancelExit?.()" :title="t('designSystem.unsavedChanges')" @confirm="discard = false; exit?.()" />
-    <ConfirmDialog v-model:visible="exportOpen" icon="info" :title="t('regulations.exportTitle')" :description="[t('regulations.exportScope'), t('regulations.exportDestination')]" :ok-text="t('regulations.exportConfirm')" :ok-loading="exporting" :dismissible="!exporting" @confirm="exportData" />
   </div>
 </template>
 

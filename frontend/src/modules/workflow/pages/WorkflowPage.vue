@@ -76,7 +76,7 @@ const filters = reactive({
   status: String(route.query.status ?? ""),
 });
 const current = ref(1),
-  size = ref(10),
+  size = ref(20),
   settings = ref(false);
 const columnState = ref<
   { key: string; visible: boolean; disabled?: boolean }[]
@@ -627,7 +627,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
                   class="app-page-size"
                   :aria-label="t('workflow.pageSize')"
                   ><a-option
-                    v-for="value in [10, 50, 100, 500]"
+                    v-for="value in [10, 20, 50, 100, 500]"
                     :key="value"
                     :value="value"
                     >{{ t("workflow.perPage", { count: value }) }}</a-option

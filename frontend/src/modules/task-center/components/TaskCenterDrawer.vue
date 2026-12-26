@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Message, type TableColumnData } from '@arco-design/web-vue';
-import { IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon';
+import { IconClose, IconRefresh, IconSearch } from '@arco-design/web-vue/es/icon';
 import { TASK_MODULE_KEYS, type DownloadTaskRecord, type ImportTaskRecord, type TaskModuleKey } from '../data/taskCenter';
 import { buildExportWorkbookBlob, buildImportErrorBlob } from '../data/taskFiles';
 import { useTaskCenterStore } from '../stores/taskCenter';
@@ -24,7 +24,7 @@ const createDefaultFilters = (): TaskFilters => ({ module: undefined, operator: 
 const draftFilters = ref<TaskFilters>(createDefaultFilters());
 const appliedFilters = ref<TaskFilters>(createDefaultFilters());
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = ref(20);
 const jumpPage = ref(1);
 
 /* 抽屉内不提供筛选条件设置 / 列设置（DESIGN.md · Drawer 抽屉样式无此设计）：
@@ -33,21 +33,22 @@ const FILTER_KEYS = ['module', 'operator', 'time'] as const;
 const COLUMN_KEYS = ['module', 'file', 'operator', 'time', 'stage'] as const;
 type ColumnKey = (typeof COLUMN_KEYS)[number];
 const COLUMN_DEFS: Record<ColumnKey, Pick<TableColumnData, 'slotName' | 'dataIndex' | 'width' | 'ellipsis'>> = {
-  module: { slotName: 'module', width: 120 },
-  file: { slotName: 'file', width: 240, ellipsis: true },
-  operator: { dataIndex: 'operator', width: 90 },
-  time: { slotName: 'time', width: 160 },
-  stage: { slotName: 'stage', width: 280 },
+  module: { slotName: 'module', width: 104, ellipsis: true },
+  file: { slotName: 'file', width: 192, ellipsis: true },
+  operator: { dataIndex: 'operator', width: 88, ellipsis: true },
+  time: { slotName: 'time', width: 164 },
+  stage: { slotName: 'stage', width: 240 },
 };
-const ACTION_COLUMN_WIDTH = 120;
+const ACTION_COLUMN_WIDTH = 156;
 
 /** 固定列：五个数据列 + 恒在最后的操作列（computed 保持语言切换即时更新表头） */
 const tableColumns = computed<TableColumnData[]>(() => [
   ...COLUMN_KEYS.map((key): TableColumnData => ({
     title: t(`taskCenter.columns.${key}`),
     ...COLUMN_DEFS[key],
+    ...(key === 'stage' && store.activeTab === 'download' ? { width: 112 } : {}),
   })),
-  { title: t('taskCenter.columns.actions'), slotName: 'actions', width: ACTION_COLUMN_WIDTH },
+  { title: t('taskCenter.columns.actions'), slotName: 'actions', width: ACTION_COLUMN_WIDTH, fixed: 'right' },
 ]);
 /** 横向溢出归表格区所有，不让列被压碎（DESIGN.md · Table） */
 const horizontalWidth = computed(() => tableColumns.value.reduce((total, column) => total + (Number(column.width) || 200), 0));
@@ -216,11 +217,20 @@ async function downloadErrorData(task: ImportTaskRecord) {
     :width="'min(1000px, 100vw)'"
     :title="t('taskCenter.title')"
     :footer="false"
+    :closable="false"
+    :mask-closable="true"
+    :esc-to-close="true"
     @cancel="store.close()"
   >
-    <div class="tc-body">
+    <template #title>
+      <div class="tc-heading">
+        <span>{{ t('taskCenter.title') }}</span>
+        <a-button type="text" class="tc-close" :aria-label="t('designSystem.close')" @click="store.close()"><IconClose /></a-button>
+      </div>
+    </template>
+    <div class="tc-body" :class="{ 'tc-body--download': store.activeTab === 'download' }">
       <!-- Tab 切换栏 -->
-      <a-tabs :active-key="store.activeTab" @change="onTabChange">
+      <a-tabs class="tc-tabs" type="line" size="medium" :active-key="store.activeTab" @change="onTabChange">
         <a-tab-pane key="import" :title="t('taskCenter.tabs.import')" />
         <a-tab-pane key="download" :title="t('taskCenter.tabs.download')" />
       </a-tabs>
@@ -387,6 +397,10 @@ async function downloadErrorData(task: ImportTaskRecord) {
 <style scoped>
 /* 抽屉骨架中涉及 Arco 内部结构的覆盖统一放在 global.css（.tc-drawer 前缀隔离）；
    此处只保留自有元素样式。 */
+.tc-tabs { flex: none; }
+.tc-heading { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.tc-heading .tc-close { flex: none; width: var(--mt-ds-control-height); height: var(--mt-ds-control-height); padding: 0; border-radius: var(--mt-ds-control-radius); background: transparent; color: var(--mt-ds-text-secondary); font-size: var(--mt-ds-font-title); }
+.tc-heading .tc-close:hover { background: var(--color-fill-3); }
 .tc-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 
 /* 筛选栅栏：16px 行列间距的换行容器，单元 hug content（DESIGN.md · Filter strip packing）；
@@ -394,6 +408,7 @@ async function downloadErrorData(task: ImportTaskRecord) {
 /* 筛选条（2026-11-09 用户裁决）：字段名在上、控件在下，12px / 4px / 左对齐 / 200px，
    条件与查询/重置统一 16px 栅栏换行分布，按钮紧跟最后一个条件右侧且左对齐。 */
 .tc-filters {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -415,14 +430,10 @@ async function downloadErrorData(task: ImportTaskRecord) {
 .tc-filter-field :deep(.app-filter-control) { width: var(--mt-ds-filter-width); max-width: 100%; }
 .tc-filter-actions { display: flex; align-items: center; gap: var(--mt-ds-space-4); }
 
-/* 静态说明条：info 面、4px 圆角、无阴影（DESIGN.md · Alert）。
-   2026-11-20 用户裁决：说明条与上方筛选控件、下方数据列表的视觉间距一致（均 16px）。
-   .tc-filters 自带 padding 16px 0，说明条再加 margin-top 会叠成 32px（视觉上大下小），
-   故说明条存在时收掉筛选区底 padding，间距全部由说明条自身的 margin-top 提供；
-   无说明条的导入 tab 维持原 padding（筛选→列表视觉与原先一致）不变。 */
-.tc-filters:has(+ .tc-note) { padding-bottom: 0; }
-.tc-note { margin-top: 16px; border-radius: 4px; }
-.tc-note + .tc-table-wrap { margin-top: 16px; }
+/* 说明条与筛选控件、数据列表均保留 12px，避免叠加筛选区内边距。 */
+.tc-body--download .tc-filters { padding-bottom: 0; }
+.tc-note { flex: none; margin-top: var(--mt-ds-space-3); border-radius: var(--mt-ds-space-1); }
+.tc-note + .tc-table-wrap { margin-top: var(--mt-ds-space-3); }
 
 /* 表格区：白底、无外框、行分割线，表头/单元格样式统一在 global.css。
    不撑满抽屉（flex: 0 1 auto）：行数少时容器随内容收高，分页器紧随数据列表；
@@ -445,7 +456,7 @@ async function downloadErrorData(task: ImportTaskRecord) {
 
 /* 任务阶段：处理中主题色 + 4px 线形进度条 */
 .tc-stage-processing { min-width: 110px; white-space: nowrap; }
-.tc-stage-value { white-space: nowrap; }
+.tc-stage-value { white-space: normal; overflow-wrap: anywhere; }
 .tc-progress {
   max-width: 130px;
   height: 4px;

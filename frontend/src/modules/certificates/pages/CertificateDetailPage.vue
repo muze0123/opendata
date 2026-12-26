@@ -32,7 +32,8 @@ const basicFields = computed<DetailField[]>(() => {
   ];
   const project = selectedProject.value;
   if (project) {
-    for (const key of ['name', 'brand', 'series', 'model', 'priority', 'owner', 'createdAt', 'deadline'] as const) {
+    /* 2026-12-26 用户裁决：基础信息不含「截止时间」字段 */
+    for (const key of ['name', 'brand', 'series', 'model', 'priority', 'owner', 'createdAt'] as const) {
       fields.push({
         key: `project-${key}`,
         label: t(`certificateLibrary.taskInfo.${key}`),

@@ -200,14 +200,14 @@ export const platforms: WorkflowPlatform[] = [
           },
           {
             "code": "certificateNo",
-            "name": "证书编号",
+            "name": "零部件证书编号",
             "nameEn": "Certificate number",
             "type": "text",
             "maxLength": 200
           },
           {
             "code": "certificateVersion",
-            "name": "证书版本",
+            "name": "零部件证书版本号",
             "nameEn": "Certificate version",
             "type": "text",
             "maxLength": 200

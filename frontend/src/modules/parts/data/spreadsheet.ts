@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { emptyPart, seedPart, type Part } from './parts';
+import { isValidVersionValue } from '../../../shared/versionInput';
 
 /** 导入导出列与抽屉字段保持一致（2026-11-23 重排）；商标结构化行与证书附件不随表格传输，需在导入后逐条补齐。 */
 export const PART_SHEET_FIELDS = [
@@ -49,6 +50,8 @@ export async function importParts(file: File, current: Part[], labels: string[][
       id: crypto.randomUUID(),
     } as Part;
     if (required.some(key => !record[key])) throw new Error('invalid');
+    // 版本号字符约束（全局规范）：仅英文、数字及特殊符号；导入行含中文版本号整单拒绝。
+    if (!isValidVersionValue(record.certificateVersion)) throw new Error('invalid');
     if ([...current, ...records].some(item => item.code === record.code || item.name === record.name)) throw new Error('duplicate');
     records.push(seedPart(record));
   });

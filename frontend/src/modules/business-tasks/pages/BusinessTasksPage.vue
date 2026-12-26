@@ -19,7 +19,7 @@ const router = useRouter();
 const auth = useAuthStore();
 const draft = reactive({ q: '', status: '' as TaskStatus | '' });
 const current = ref(1);
-const size = ref(10);
+const size = ref(20);
 const data = ref<TaskPage>();
 const applied = reactive({ q: '', status: '' as TaskStatus | '' });
 const loading = ref(false);
@@ -69,7 +69,7 @@ watch([() => route.query, () => auth.token], () => {
   applied.q = draft.q.trim(); applied.status = draft.status;
   current.value = Math.max(1, Math.min(1000001, Math.trunc(Number(route.query.page)) || 1));
   const proposedSize = Number(route.query.size);
-  size.value = [10, 20, 50, 100].includes(proposedSize) ? proposedSize : 10;
+  size.value = [10, 20, 50, 100].includes(proposedSize) ? proposedSize : 20;
   void load();
 }, { immediate: true });
 onBeforeUnmount(() => { active++; request?.abort(); });

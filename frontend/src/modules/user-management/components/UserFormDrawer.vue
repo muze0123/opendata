@@ -187,7 +187,7 @@ function confirmDiscard() {
         <a-input
           id="um-name"
           v-model="form.name"
-          :max-length="20"
+          :max-length="50"
           show-word-limit
           :placeholder="t('userManagement.form.namePlaceholder')"
           allow-clear

@@ -528,13 +528,19 @@ body .account-dialog .arco-modal-footer {
 /* 骨架：56px 头 + 16px 内容内边距；头部/Tab/筛选固定，表格区是唯一滚动 owner；
    抽屉内不提供筛选条件设置 / 列设置（DESIGN.md · Drawer 抽屉样式无此设计）。 */
 .tc-drawer .arco-drawer-header { height: 56px; background: var(--app-surface); }
-.tc-drawer .arco-drawer-title { font-size: 16px; font-weight: 600; line-height: 24px; }
+.tc-drawer .arco-drawer-title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; line-height: 24px; }
 .tc-drawer .arco-drawer-body {
   display: flex; flex-direction: column; overflow: hidden;
   padding: 0 16px 16px;
 }
 .tc-drawer .arco-tabs-nav { margin-bottom: 0; }
 .tc-drawer .arco-tabs-content { display: none; }
+.tc-drawer .tc-tabs .arco-tabs-nav-tab-list { display: flex; gap: var(--mt-ds-space-6); }
+.tc-drawer .tc-tabs .arco-tabs-tab { margin: 0; padding: var(--mt-ds-space-3) 0; font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-body); line-height: var(--mt-ds-line-body); }
+.tc-drawer .tc-tabs .arco-tabs-tab-title { padding: 0; font-weight: inherit; }
+.tc-drawer .tc-tabs .arco-tabs-tab-active,
+.tc-drawer .tc-tabs .arco-tabs-tab-active:hover { font-weight: var(--mt-ds-weight-body); }
+
 /* 筛选控件几何：控件统一 200px（DESIGN.md 筛选几何 [Project]） */
 .tc-drawer .tc-filter-control,
 .tc-drawer .tc-date-filter { width: 200px; }
@@ -545,6 +551,8 @@ body .account-dialog .arco-modal-footer {
    建立新的裁剪上下文，因此这里不对 th 使用 sticky（会跟着容器一起滚走，是假吸顶）。 */
 .tc-drawer .arco-table-container { overflow: visible; }
 .tc-drawer .arco-table { border: 0; }
+/* 内边距由 th / td 统一提供，避免与 Arco cell 内边距重复叠加。 */
+.tc-drawer .arco-table-cell { padding: 0; }
 .tc-drawer .arco-table-th {
   height: 44px; padding: 0 12px;
   border-bottom: 1px solid var(--app-divider);
