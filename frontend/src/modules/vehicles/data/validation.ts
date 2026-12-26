@@ -1,5 +1,7 @@
 import type { Vehicle } from './vehicles';
-export const COUNTRY_CODES = ['china', 'germany', 'usa', 'brazil', 'southAfrica', 'australia'] as const;
+import { ASSET_REGION_CODES } from '../../regulations/data/regulations';
+/** 量产车辆资产区域（2026-12-25 用户裁决）：与法规模块共用区域国家映射，含欧盟/EAEU/GSO 等区域组织。 */
+export const COUNTRY_CODES: readonly string[] = ASSET_REGION_CODES;
 export function today() { return new Date().toLocaleDateString('sv-SE'); }
 export function validateVehicle(input: Pick<Vehicle, 'code' | 'effective' | 'region' | 'owner' | 'description'>, production: boolean, existing: Vehicle[], directory: string, pattern: string, users: string[]): string {
   if (!input.code.trim() || !input.effective || (production && !input.region)) return 'required';

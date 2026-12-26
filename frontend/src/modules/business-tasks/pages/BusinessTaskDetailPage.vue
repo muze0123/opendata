@@ -14,8 +14,14 @@ import { allowedActions, taskRole, useBusinessTaskLabels } from '../labels';
 import type { ActionLog, Session, Task, TaskAction } from '../data/contracts';
 
 const route = useRoute(); const router = useRouter(); const auth = useAuthStore();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const { actionLabel, statusLabel, errorLabel, dateLabel } = useBusinessTaskLabels();
+/** 意见类动作（HMG 处理时间线规则 §4.1）：理由行带动作前缀标签；其余动作原样展示。 */
+const REASON_ACTIONS = ['return', 'cancel', 'recall', 'complete'] as const;
+function reasonLabel(action: TaskAction) {
+  const key = `businessTasks.reasons.${action}`;
+  return (REASON_ACTIONS as readonly string[]).includes(action) && te(key) ? t(key, { comment: '' }).replace(/：$|: $/, '：') : '';
+}
 const task = ref<Task>(); const session = ref<Session>(); const history = ref<ActionLog[]>([]);
 const loading = ref(false); const error = ref<unknown>(); const historyError = ref<unknown>();
 const action = ref<TaskAction>(); const dialogOpen = ref(false); const conflict = ref(false);
@@ -75,7 +81,7 @@ onBeforeUnmount(() => { active++; request?.abort(); });
           <a-timeline v-else-if="history.length">
             <a-timeline-item v-for="record in history" :key="record.id" :label="dateLabel(record.occurredAt)">
               <span>{{ actionLabel(record.action as TaskAction | 'received') }} · {{ record.operatorId }}</span>
-              <p v-if="record.reason" class="business-task-reason">{{ record.reason }}</p>
+              <p v-if="record.reason" class="business-task-reason">{{ reasonLabel(record.action as TaskAction) }}{{ record.reason }}</p>
             </a-timeline-item>
           </a-timeline>
           <a-empty v-else :description="t('businessTasks.emptyHistory')" />

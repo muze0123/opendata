@@ -10,6 +10,13 @@ import { APP_CODES, createTaskFromDrawer, currentTaskUser, taskRecords, type Tas
 import { useTaskLabels } from '../labels';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 
+/** 任务名称按 Unicode 码点计，最长 200 字符（与后端 @Size(max=200)、DB varchar(200) 一致） */
+const TASK_NAME_MAX = 200;
+const COPY_SUFFIX = '（副本）';
+function truncateByCodePoints(value: string, max: number) {
+  return Array.from(value).slice(0, max).join('');
+}
+
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ created: [] }>();
 const props = withDefaults(defineProps<{ copySource?: TaskRecord | null }>(), { copySource: null });
@@ -39,7 +46,12 @@ const fileItems = ref<FileItem[]>([]);
 const rules = computed(() => ({
   taskName: [
     { required: true, message: t('taskCreate.nameRequired') },
-
+    {
+      validator: (value: unknown, callback: (error?: string) => void) => {
+        if (Array.from(String(value ?? '').trim()).length > TASK_NAME_MAX) callback(t('taskCreate.nameTooLong'));
+        else callback();
+      },
+    },
   ],
   targetApp: [
     { required: true, message: t('taskCreate.targetAppRequired') },
@@ -53,7 +65,9 @@ function resetForm() {
   requestId.value = crypto.randomUUID();
   lastSubmission.value = '';
   const src = props.copySource;
-  form.taskName = src ? `${src.name}（副本）` : '';
+  form.taskName = src
+    ? `${truncateByCodePoints(src.name, TASK_NAME_MAX - Array.from(COPY_SUFFIX).length)}${COPY_SUFFIX}`
+    : '';
   form.targetApp = src?.targetApp ?? '';
   form.taskDescription = src?.description ?? '';
   form.priority = src?.priority ?? 'medium';
@@ -104,8 +118,9 @@ async function confirmCreate() {
   } catch (validationError) {
     errors = validationError;
   }
-  if (errors) {
-    const firstField = Object.keys(errors as Record<string, unknown>)[0];
+  const errorFields = errors && typeof errors === 'object' ? Object.keys(errors as Record<string, unknown>) : [];
+  if (errorFields.length) {
+    const firstField = errorFields[0];
     if (firstField) formRef.value?.scrollToField?.(firstField);
     return;
   }
@@ -165,7 +180,7 @@ function cancelCreate() {
           <template #label><span class="task-field-label app-field-label">{{ t('taskCreate.name') }}</span></template>
           <a-input
             v-model="form.taskName"
-            :max-length="50"
+            :max-length="TASK_NAME_MAX"
             :placeholder="t('taskCreate.namePlaceholder')"
             :show-word-limit="true"
           />

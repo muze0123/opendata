@@ -128,6 +128,9 @@ function taskText(field: 'name' | 'description' | 'content') {
 function statusLabel(value: TaskStatus) { return t(`tasks.statuses.${value}`); }
 function priorityLabel(value: TaskRecord['priority']) { return t(`tasks.priorities.${value}`); }
 function actionLabel(value: TaskActionCode) { const key = `tasks.actionsLog.${value}`; return te(key) ? t(key) : value; }
+/** 意见类动作（HMG 处理时间线规则 §4.1）：正文按动作加前缀标签，保留原文换行。 */
+const REASON_ACTIONS: TaskActionCode[] = ['approve', 'reject', 'return', 'recall', 'cancel', 'transfer'];
+function hasReason(action: TaskActionCode) { return REASON_ACTIONS.includes(action); }
 function recordDetail(value: string) {
   if (value === '创建任务并提交') return t('tasks.detail.recordCreated');
   if (value === '开始处理任务') return t('tasks.detail.executeSuccess');
@@ -344,7 +347,7 @@ function performConfirm() {
           <a-timeline v-if="task.records.length">
             <a-timeline-item v-for="record in task.records" :key="record.id" dot-color="arcoblue">
               <div class="detail-record-heading"><strong>{{ actionLabel(record.action) }} | {{ record.operator }}</strong></div>
-              <p class="detail-record-detail">{{ recordDetail(record.detail) }}</p>
+              <p class="detail-record-detail"><template v-if="hasReason(record.action)">{{ t(`tasks.recordReasons.${record.action}`, { comment: recordDetail(record.detail) }) }}</template><template v-else>{{ recordDetail(record.detail) }}</template></p>
               <small class="detail-record-time">{{ record.time }}<template v-if="record.duration"><span class="detail-record-sep">|</span><span>{{ durationLabel(record.duration) }}</span></template></small>
             </a-timeline-item>
           </a-timeline>
@@ -431,7 +434,7 @@ function performConfirm() {
 /* 卡片间居中竖线：连接相邻节点（无圆点/箭头） */
 .detail-flow-node:not(:last-child)::after { content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); width: 1px; height: 16px; background: var(--app-divider); }
 .detail-record-heading { font-size: 14px; line-height: 22px; }
-.detail-record-detail { margin: 4px 0; color: var(--color-text-2); font-size: 14px; line-height: 22px; overflow-wrap: anywhere; }
+.detail-record-detail { margin: 4px 0; color: var(--color-text-2); font-size: 14px; line-height: 22px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .detail-record-time { color: var(--color-text-3); font-size: 12px; line-height: 20px; }
 .detail-record-sep { margin: 0 8px; color: var(--color-text-3); }
 

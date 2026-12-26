@@ -18,13 +18,13 @@ function changePlatform(value: unknown) { emit('update:platformCode', String(val
     { key: 'formCode', label: t('workflow.formCode'), value: form ? name(form) : formCode || t('workflow.bindingPending') },
   ]" />
   <div v-else class="binding-fields" :class="{ 'binding-fields--stacked': stacked }">
-    <a-form-item required :validate-status="submitted && !platformCode ? 'error' : undefined" :help="submitted && !platformCode ? t('workflow.required') : undefined">
+    <a-form-item required :validate-status="submitted && !platformCode ? 'error' : undefined" :help="submitted && !platformCode ? t('common.requiredSelect', { field: t('workflow.platformCode') }) : undefined">
       <template #label><AppFieldLabel :text="t('workflow.platformCode')" /></template>
       <a-select :model-value="platformCode" allow-search :disabled="disabled" :aria-label="t('workflow.platformCode')" :placeholder="t('workflow.choosePlatform')" @change="changePlatform">
         <a-option v-for="item in platforms" :key="item.code" :value="item.code">{{ name(item) }}</a-option>
       </a-select>
     </a-form-item>
-    <a-form-item required :validate-status="submitted && !formCode ? 'error' : undefined" :help="submitted && !formCode ? t('workflow.required') : undefined">
+    <a-form-item required :validate-status="submitted && !formCode ? 'error' : undefined" :help="submitted && !formCode ? t('common.requiredSelect', { field: t('workflow.formCode') }) : undefined">
       <template #label><AppFieldLabel :text="t('workflow.formCode')" /></template>
       <a-select :model-value="formCode" allow-search :disabled="disabled || !platformCode" :aria-label="t('workflow.formCode')" :placeholder="t('workflow.chooseForm')" @change="emit('update:formCode', String($event ?? ''))">
         <a-option v-for="item in platform?.forms ?? []" :key="item.code" :value="item.code">{{ name(item) }}</a-option>

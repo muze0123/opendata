@@ -631,6 +631,45 @@ body .account-dialog .arco-modal-footer {
 .app-import-drawer .arco-drawer-title { font-size: 16px; font-weight: 600; line-height: 24px; }
 .app-import-drawer .arco-drawer-body { padding: 16px; overflow-y: auto; }
 .app-import-drawer .slide-right-drawer-leave-active { transition-timing-function: linear; }
+/* ---------------------------------------------------------------- 零部件停用记录抽屉（只读、无底栏） */
+/* 只读展示抽屉（DESIGN.md · Drawer / Business-drawer surface）：
+   Large 1000px；56px 白色头部（标题 16px/600/24）+ 关闭按钮；Fill-1 灰画布，body 16px 内边距 /
+   16px 间距的纵向栈，唯一垂直滚动 owner；内容以 16px 内边距 / 2px 圆角的白色内容卡承载；
+   只读无操作 → 不渲染底部操作栏（:footer="false"），关闭靠 × / Esc / 遮罩；向右线性滑出。
+   表格沿用 Enterprise list presentation：白底、无外框、无斑马纹、行间 1px 分隔；
+   表头 44px / 12px 内边距 / #F6F7F9 填充，单元格 52px / 8px 12px 内边距；
+   空状态说明 20px/400/28（DESIGN.md · Empty）。 */
+.parts-disable-records-drawer .arco-drawer { background: var(--app-fill-1); }
+.parts-disable-records-drawer .arco-drawer-header { height: 56px; background: var(--app-surface); }
+.parts-disable-records-drawer .arco-drawer-title { font-size: 16px; font-weight: 600; line-height: 24px; }
+.parts-disable-records-drawer .arco-drawer-body {
+  display: flex; flex-direction: column; gap: 16px;
+  padding: 16px; overflow-y: auto;
+}
+.parts-disable-records-drawer .arco-table,
+.parts-disable-records-drawer .arco-table-container { border: 0; }
+.parts-disable-records-drawer .arco-table-th {
+  height: 44px; padding: 0 12px;
+  border-bottom: 1px solid var(--app-divider);
+  color: var(--color-text-1);
+  background: var(--app-table-header);
+  font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-body); line-height: var(--mt-ds-line-body);
+  white-space: nowrap; text-align: left;
+}
+.parts-disable-records-drawer .arco-table-td {
+  height: 52px; padding: 8px 12px;
+  border-bottom: 1px solid var(--app-divider);
+  background: var(--app-surface);
+  color: var(--color-text-1);
+  font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-body); line-height: var(--mt-ds-line-body);
+  white-space: nowrap; text-align: left;
+}
+.parts-disable-records-drawer .arco-table-tr:hover .arco-table-td { background: var(--color-fill-1); }
+.parts-disable-records-drawer .arco-tag { font-weight: var(--mt-ds-weight-body); }
+.parts-disable-records-drawer .arco-empty-description {
+  font-size: 20px; font-weight: 400; line-height: 28px;
+}
+.parts-disable-records-drawer .slide-right-drawer-leave-active { transition-timing-function: linear; }
 .app-import-block { padding: 16px; background: var(--app-surface); border-radius: 2px; min-width: 0; }
 .app-import-target { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 180px; margin-bottom: 16px; padding: 16px; border: 1px dashed var(--app-control-border); border-radius: 2px; background: var(--app-surface); color: var(--color-text-2); text-align: center; cursor: pointer; overflow-wrap: anywhere; }
 .app-import-target:hover, .app-import-target.is-dragging { border-color: var(--app-accent); }

@@ -24,14 +24,15 @@ const emptyFilters = () => ({ number: '', name: '', project: '', taskName: '', r
 const filters = ref(emptyFilters());
 const applied = ref({ ...filters.value });
 const page = ref(1);
-const pageSize = ref(10);
+/** 2026-12-25 用户裁决（PRD 修订）：证书列表默认每页 20 条，可选 10/20/50。 */
+const pageSize = ref(20);
 const keys = ['number', 'name', 'project', 'taskName', 'regulation', 'regulationName', 'issuer', 'agency', 'issued', 'expires', 'status'] as const;
 type FieldKey = typeof keys[number];
 
 function listLabel(key: string) {
-  /* 2026-12-04 用户裁决：数据列表中「证书状态」列名统一改为「状态」（certificateLibrary.status）；
-     详情页字段仍为「证书状态」（certificateLibrary.certificateStatus），不受本映射影响 */
-  return label(key === 'project' ? 'relatedTask' : key);
+  /* 2026-12-25 用户裁决：证书列表补齐 Demo 的关联任务维度 —— 任务编号（下拉筛选）+ 任务名称（文本筛选）；
+     2026-12-04 裁决「证书状态」列名统一为「状态」仍保留（详情页仍为「证书状态」） */
+  return label(key === 'project' ? 'taskNumber' : key);
 }
 const widths: Record<FieldKey, number> = { number: 200, name: 200, project: 180, taskName: 220, regulation: 180, regulationName: 220, issuer: 180, agency: 180, issued: 160, expires: 160, status: 140 };
 
@@ -147,7 +148,7 @@ async function exportData() {
           <a-option v-for="status in LIBRARY_STATUSES" :key="status" :value="status">{{ statusLabel(status) }}</a-option>
         </a-select>
         <a-date-picker v-else-if="key === 'issued' || key === 'expires'" :id="`certificate-filter-${key}`" v-model="filters[key]" class="app-filter-control" allow-clear :aria-label="listLabel(key)" :placeholder="label('selectDate')" />
-        <a-input v-else v-model="filters[key]" class="app-filter-control" allow-clear :placeholder="t('certificateLibrary.enterField', { field: listLabel(key) })" :input-attrs="{ id: `certificate-filter-${key}`, 'aria-label': listLabel(key) }" />
+        <a-input v-else v-model="filters[key]" class="app-filter-control" :max-length="200" allow-clear :placeholder="t('certificateLibrary.enterField', { field: listLabel(key) })" :input-attrs="{ id: `certificate-filter-${key}`, 'aria-label': listLabel(key) }" />
       </div>
       <div class="app-filter-actions">
         <a-button type="primary" html-type="submit"><template #icon><IconSearch /></template>{{ label('search') }}</a-button>
@@ -178,7 +179,7 @@ async function exportData() {
         </div></template>
         <template #empty><a-empty :description="label(libraryRecords.length ? 'noMatch' : 'empty')" /></template>
       </a-table>
-      <AppPagination v-model:current="page" v-model:page-size="pageSize" :total="results.length" />
+      <AppPagination v-model:current="page" v-model:page-size="pageSize" :total="results.length" :page-sizes="[10, 20, 50]" />
     </section>
 
     <ConfirmDialog v-model:visible="exportOpen" icon="info" :title="label('exportTitle')" :description="[label('exportScope'), label('exportDestination')]" :ok-text="label('exportConfirm')" :ok-loading="exporting" :dismissible="!exporting" @confirm="exportData" />

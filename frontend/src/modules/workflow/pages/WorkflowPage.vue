@@ -720,7 +720,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
             submitted && !createForm.name.trim() ? 'error' : undefined
           "
           :help="
-            submitted && !createForm.name.trim() ? t('workflow.required') : ''
+            submitted && !createForm.name.trim() ? t('common.requiredInput', { field: t('workflow.name') }) : ''
           "
           ><template #label
             ><span class="app-field-label">{{
@@ -735,6 +735,7 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
             :placeholder="t('workflow.input')" /></a-form-item
         ><a-form-item required
           :validate-status="submitted && !createForm.type ? 'error' : undefined"
+          :help="submitted && !createForm.type ? t('common.requiredSelect', { field: t('workflow.type') }) : ''"
           ><template #label
             ><span class="app-field-label">{{
               t("workflow.type")

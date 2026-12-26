@@ -19,12 +19,17 @@ export interface SoftwareVersion {
 }
 export interface HardwareVersion { id: string; name: string; note: string; software: SoftwareVersion[] }
 
-/** 证书状态五态，与证书模块一致；文案由 parts.statuses.* 提供，颜色由业务域映射语义角色。 */
-export const PART_STATUSES = ['submitting', 'reviewing', 'completed', 'rejected', 'withdrawn'] as const;
+/**
+ * 证书状态六态（2026-12-25 用户裁决）：待提交、审批中、已启用、已驳回、已撤回、已停用。
+ * `completed` 内部码不变、显示文案改为「已启用」，避免破坏历史缓存与状态机数据；
+ * `disabled` 为新终态，仅可从已启用进入，重新启用回到已启用。
+ * 文案由 parts.statuses.* 提供，颜色由业务域映射语义角色。
+ */
+export const PART_STATUSES = ['submitting', 'reviewing', 'completed', 'rejected', 'withdrawn', 'disabled'] as const;
 export type PartStatus = typeof PART_STATUSES[number];
 
-/** 处理时间线事件动作。draft 表示保存草稿，尚未进入审批流。 */
-export const PART_EVENT_ACTIONS = ['create', 'draft', 'submit', 'approve', 'reject', 'withdraw', 'import'] as const;
+/** 处理时间线事件动作。draft 表示保存草稿，尚未进入审批流；disable/enable 为停用与重新启用（2026-12-25）。 */
+export const PART_EVENT_ACTIONS = ['create', 'draft', 'submit', 'approve', 'reject', 'withdraw', 'import', 'disable', 'enable'] as const;
 export type PartEventAction = typeof PART_EVENT_ACTIONS[number];
 export interface PartEvent {
   id: string;
@@ -34,6 +39,17 @@ export interface PartEvent {
   comment?: string;
 }
 export interface PartReview { reviewer: string; approved: boolean; opinion: string; time: string }
+
+/** 停用记录条目：每次停用生成一行，重新启用后填 enabledAt；enable 与 disable 事件按时间相邻配对。 */
+export interface PartDisableRecord {
+  id: string;
+  partId: string;
+  partCode: string;
+  partName: string;
+  operator: string;
+  disabledAt: string;
+  enabledAt?: string;
+}
 
 /** 本地附件：name 可跨标签页缓存，file 仅存在于当前会话，用于预览/下载。 */
 export interface PartAttachment { name: string; file?: File }
@@ -48,7 +64,9 @@ export interface BrandItem {
   image?: PartAttachment;
 }
 
-/** 原「关联项目」全量改名为关联任务；字段 code/name 对应任务编号/任务名称。 */
+/** 原任务状态枚举（零部件页停用改造前）：关联任务摘要继续使用任务自身的四态，与零部件状态解耦。 */
+const RELATED_TASK_STATUSES = ['pending', 'in-progress', 'completed', 'cancelled'] as const;
+type RelatedTaskStatus = typeof RELATED_TASK_STATUSES[number];
 export interface PartRelatedTask {
   id: string;
   code: string;
@@ -57,47 +75,56 @@ export interface PartRelatedTask {
   series: string;
   model: string;
   priority: 'high' | 'medium' | 'low';
-  status: PartStatus;
+  status: RelatedTaskStatus;
 }
 /** 旧类型别名，仅供仍在引用 relatedProjects 的历史数据兼容，不再用于新界面。 */
 export type PartRelatedProject = PartRelatedTask;
+
+/** 证书文档数量上限（2026-12-25 用户裁决：支持不超过 5 份文档）。 */
+export const MAX_CERTIFICATE_FILES = 5;
 
 export interface Part {
   id: string;
   /** 零部件编号：按已配置的编号规则生成。 */
   code: string;
-  /** 零部件名称（必填 ≤100）。 */
+  /** 零部件名称（必填 ≤200）。 */
   name: string;
   /** 法规编号（必填，下拉显示编号 + 名称）。 */
   regulationCode: string;
-  /** 零部件证书：纯附件上传（2026-11-23 用户裁决，去掉输入框）。 */
-  certificateFile?: PartAttachment;
-  /** 零部件证书编号（必填 ≤100）。 */
+  /** 证书文档：纯附件上传，0–5 份（2026-12-25 用户裁决由单份扩展为不超过 5 份）。 */
+  certificateFiles: PartAttachment[];
+  /** 证书编号（必填 ≤200）。 */
   certificateNo: string;
-  /** 零部件证书版本号（必填 ≤100，2026-12-03 用户裁决由 20 放宽）。 */
+  /** 证书版本（必填 ≤200，2026-12-03 用户裁决由 20 放宽）。 */
   certificateVersion: string;
   /** 签发日期（必填，单选日期）。 */
   issueDate: string;
-  /** 签发机构（必填 ≤100），2026-11-23 新增。 */
+  /** 签发机构（必填 ≤200），2026-11-23 新增。 */
   issuer: string;
-  /** 认证机构（必填 ≤100），2026-11-23 新增。 */
+  /** 认证机构（必填 ≤200），2026-11-23 新增。 */
   agency: string;
   /** 有效期至（必填，单选日期），2026-11-23 新增。 */
   validUntil: string;
-  /** 型号（必填 ≤100）。 */
+  /** 型号（必填 ≤200）。 */
   model: string;
   /** 商标：结构化行列表（2026-12-03 用户裁决，替代原富文本）；名称文本或单张图片。 */
   brand: BrandItem[];
+  /** 生成厂（必填 ≤200，2026-12-25 用户裁决，位于商标字段下方）。 */
+  manufacturer: string;
   /** 版本说明（选填 ≤200）。 */
   versionNote: string;
   /** 证书状态；空串表示草稿，尚未提交审批。 */
   status: PartStatus | '';
+  /** 最近一次停用时间；未停用为 undefined，显示「—」。 */
+  disabledAt?: string;
   creator: string;
   createdAt: string;
   updater: string;
   updatedAt: string;
   events: PartEvent[];
   history: PartReview[];
+  /** 停用历史：每次停用一条，按时间倒序展示于「停用记录」抽屉。 */
+  disableRecords?: PartDisableRecord[];
   relatedTasks: PartRelatedTask[];
   relatedRegulations?: Regulation[];
 
@@ -131,9 +158,9 @@ export function taskTime(): string {
 
 export function emptyPart(): Part {
   return {
-    id: '', code: '', name: '', regulationCode: '', certificateNo: '',
+    id: '', code: '', name: '', regulationCode: '', certificateFiles: [], certificateNo: '',
     certificateVersion: '', issueDate: '', issuer: '', agency: '', validUntil: '',
-    model: '', brand: [emptyBrandItem()], versionNote: '',
+    model: '', brand: [emptyBrandItem()], manufacturer: '', versionNote: '',
     status: '', creator: CURRENT_USER, createdAt: '', updater: CURRENT_USER, updatedAt: '',
     events: [], history: [], relatedTasks: [],
   };
@@ -141,6 +168,18 @@ export function emptyPart(): Part {
 
 export function emptyBrandItem(): BrandItem {
   return { id: crypto.randomUUID(), type: '', value: '' };
+}
+
+/** 兼容旧单附件缓存字段 certificateFile，并归一化为最多 5 份的附件列表。 */
+export function toAttachments(value: unknown, legacy?: unknown): PartAttachment[] {
+  const raw = [...(Array.isArray(value) ? value : []), ...(legacy && typeof legacy === 'object' ? [legacy] : [])];
+  const items: PartAttachment[] = [];
+  for (const entry of raw) {
+    const item = (entry ?? {}) as Record<string, unknown>;
+    if (typeof item.name !== 'string' || !item.name) continue;
+    items.push({ name: item.name, ...(item.file instanceof File ? { file: item.file } : {}) });
+  }
+  return items.slice(0, MAX_CERTIFICATE_FILES);
 }
 
 /** 兼容旧富文本字符串与跨标签页缓存：统一归一化为结构化商标行，至少保留一行。 */
@@ -203,7 +242,7 @@ export const PART_RELATED_TASKS: PartRelatedTask[] = Array.from({ length: 4 }, (
   series: ['王朝', '荣威', '领克', '哈弗'][index] ?? '王朝',
   model: ['汉 EV', 'RX5', '星越 L', 'H6'][index] ?? '汉 EV',
   priority: (['high', 'medium', 'low', 'medium'] as const)[index] ?? 'medium',
-  status: PART_STATUSES[index] ?? 'submitting',
+  status: RELATED_TASK_STATUSES[index] ?? 'pending',
 }));
 
 /** 新记录填充关联任务与初始事件，使详情时间线在首次创建后即可查看。 */

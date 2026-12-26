@@ -152,7 +152,7 @@ function eventLabel(action: string) { return t(`certificateLibrary.events.${acti
           <a-timeline-item v-for="event in timeline" :key="event.id">
             <div class="timeline-heading"><strong>{{ eventLabel(event.action) }}</strong><time>{{ event.time }}</time></div>
             <p>{{ t('certificateLibrary.eventDescription', { actor: event.actor, action: eventLabel(event.action), name: current.name }) }}</p>
-            <p v-if="event.comment" class="event-comment">{{ t('certificateLibrary.eventOpinion', { comment: event.comment }) }}</p>
+            <p v-if="event.comment" class="event-comment">{{ t(`certificateLibrary.${event.action === 'reject' ? 'eventRejectOpinion' : event.action === 'withdraw' ? 'eventWithdrawOpinion' : 'eventOpinion'}`, { comment: event.comment }) }}</p>
           </a-timeline-item>
         </a-timeline>
       </section>

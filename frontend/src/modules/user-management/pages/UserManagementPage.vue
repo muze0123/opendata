@@ -515,6 +515,7 @@ function deptNameById(id: string) {
             <a-input
               id="um-keyword"
               v-model="draft.keyword"
+              :max-length="200"
               :placeholder="t('userManagement.toolbar.searchPlaceholder')"
               allow-clear
               class="app-filter-control"

@@ -58,7 +58,9 @@ const partQuery = ref('');
 const partApplied = ref('');
 const partCatalog = computed(() => {
   const source = partsStore.rows.length ? partsStore.rows : partCatalogSeed;
-  return source.map(part => ({ code: part.code, name: part.name, supplier: part.supplier, abbreviation: (part as { abbreviation?: string }).abbreviation ?? '', id: part.id ?? part.code, display: `${part.name}${(part as { abbreviation?: string }).abbreviation ? ` ${(part as { abbreviation?: string }).abbreviation}` : ''}` }));
+  /* 已停用零部件不进入选择源（2026-12-25 用户裁决）：其他业务场景不再可选；已引用数据保留展示。 */
+  const selectable = source.filter(part => !('status' in part) || (part as { status?: string }).status !== 'disabled');
+  return selectable.map(part => ({ code: part.code, name: part.name, supplier: part.supplier, abbreviation: (part as { abbreviation?: string }).abbreviation ?? '', id: part.id ?? part.code, display: `${part.name}${(part as { abbreviation?: string }).abbreviation ? ` ${(part as { abbreviation?: string }).abbreviation}` : ''}` }));
 });
 const availableParts = computed(() => partCatalog.value.filter(part => `${part.code} ${part.display}`.toLowerCase().includes(partApplied.value.toLowerCase())));
 const editorPartColumns = computed<TableColumnData[]>(() => [
@@ -218,7 +220,9 @@ const basicFields = computed(() => [
   ...detailFields(['effective', 'created']),
 ]);
 const detailFields = (keys: (keyof Vehicle)[]) => keys.map(key => ({ key, label: t(`vehicles.${key}`), value: key === 'region' && detail.value?.region ? t(`regulations.${detail.value.region}`) : String(detail.value?.[key] || '—') }));
-const error = ref('');
+/** 字段级行内校验（2026-12-25 全局优化）：键为字段名，值为控件下方红字提示 */
+const fieldErrors = ref<Record<string, string>>({});
+function clearFieldError(field: string) { if (fieldErrors.value[field]) delete fieldErrors.value[field]; }
 const vehicleFormFields = computed(() => production.value === 'production' ? ['code', 'effective', 'region', 'owner', 'description'] as const : ['code', 'effective'] as const);
 const form = reactive({ code: '', effective: '', region: '', owner: '', description: '' });
 /* 新建车辆抽屉（DESIGN.md · Drawer §1406）：持未保存输入的编辑抽屉不得静默关闭，
@@ -286,13 +290,30 @@ function handleSort(dataIndex: unknown, direction: unknown) {
   setPage(1);
 }
 const columns = computed<TableColumnData[]>(() => freezeEdgeColumns(columnKeys.value.map<TableColumnData>(key => ({ title: t(`vehicles.${key}`), dataIndex: key, ...(key === 'code' ? { slotName: 'code' } : {}), ...(key === 'created' ? { sortable: { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[], defaultSortOrder: 'descend' as const } } : { sortable: { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[] } }) })).concat([{ title: t('vehicles.operations'), dataIndex: 'operations', slotName: 'operations', width: 160 }])));
-function open() { Object.assign(form, { code: '', effective: '', region: '', owner: '', description: '' }); error.value = ''; modal.value = true; vehicleSnapshot.value = JSON.stringify(form); }
-function closeVehicleDrawer() { if (vehicleDirty.value) { vehicleDiscard.value = true; return; } modal.value = false; error.value = ''; }
-function confirmVehicleDiscard() { modal.value = false; vehicleDiscard.value = false; error.value = ''; }
+function open() { Object.assign(form, { code: '', effective: '', region: '', owner: '', description: '' }); fieldErrors.value = {}; modal.value = true; vehicleSnapshot.value = JSON.stringify(form); }
+function closeVehicleDrawer() { if (vehicleDirty.value) { vehicleDiscard.value = true; return; } modal.value = false; fieldErrors.value = {}; }
+function confirmVehicleDiscard() { modal.value = false; vehicleDiscard.value = false; fieldErrors.value = {}; }
+const VEHICLE_ERROR_FIELD: Record<string, keyof typeof form> = {
+  vinError: 'code', codeLength: 'code', vinPattern: 'code', duplicate: 'code',
+  invalidDate: 'effective', pastDate: 'effective',
+  invalidCountry: 'region', invalidOwner: 'owner', descriptionLength: 'description',
+};
 function saveVehicle() {
   if (!selectedLeaf.value) return;
-  error.value = validateVehicle(form, production.value === 'production', rows.value, selected.value[0]!, activeDirectory.value?.vinRegex ?? '', users.users.map(user => user.name));
-  if (error.value) { void nextTick(() => document.querySelector<HTMLInputElement>('.arco-drawer:has(.arco-alert-error) input')?.focus()); return; }
+  const key = validateVehicle(form, production.value === 'production', rows.value, selected.value[0]!, activeDirectory.value?.vinRegex ?? '', users.users.map(user => user.name));
+  const errors: Record<string, string> = {};
+  if (key === 'required') {
+    if (!form.code.trim()) errors.code = t('common.requiredInput', { field: t('vehicles.code') });
+    if (!form.effective) errors.effective = t('common.requiredSelect', { field: t('vehicles.effective') });
+    if (production.value === 'production' && !form.region) errors.region = t('common.requiredSelect', { field: t('vehicles.region') });
+  } else if (key) {
+    errors[VEHICLE_ERROR_FIELD[key] ?? 'code'] = t(`vehicles.${key}`);
+  }
+  fieldErrors.value = errors;
+  if (Object.keys(errors).length) {
+    void nextTick(() => document.querySelector<HTMLElement>('.arco-drawer .arco-form-item-status-error')?.querySelector<HTMLElement>('input,textarea,button')?.focus());
+    return;
+  }
   rows.value.unshift({ ...form, code: form.code.trim(), id: crypto.randomUUID(), directory: selected.value[0] ?? 'default', production: production.value === 'production', created: new Date().toLocaleString('sv-SE') });
   applied.value = ''; query.value = ''; setPage(1); Message.success(t('vehicles.saved')); modal.value = false; vehicleSnapshot.value = JSON.stringify(form);
 }
@@ -333,7 +354,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
         <a-tooltip :content="t('vehicles.newDirectory')"><a-button class="directory-tool" :aria-label="t('vehicles.newDirectory')" @click="editDirectory()"><template #icon><IconPlus :size="16" /></template></a-button></a-tooltip>
         <a-tooltip :content="t('vehicles.levelsTitle')"><a-button class="directory-tool" :aria-label="t('vehicles.levelsTitle')" @click="openLevels"><template #icon><IconSettings :size="16" /></template></a-button></a-tooltip>
       </div>
-      <a-input-search v-model="directorySearch" :placeholder="t('vehicles.searchDirectory')" :aria-label="t('vehicles.searchDirectory')" allow-clear />
+      <a-input-search v-model="directorySearch" :max-length="200" :placeholder="t('vehicles.searchDirectory')" :aria-label="t('vehicles.searchDirectory')" allow-clear />
       <a-tree block-node :selected-keys="selected" @select="selectDirectory" :data="tree" :default-expanded-keys="['brand', 'series', 'model']"  :filter-tree-node="filterNode"><template #extra="node"><a-tooltip v-if="canAddChild(node)" :content="t('vehicles.addChild')"><button type="button" class="directory-more" :aria-label="t('vehicles.addChild')" @click.stop="editDirectory(undefined, node)"><IconPlus :size="16" /></button></a-tooltip><a-dropdown :trigger="['hover', 'click']" position="br" popup-container="body" content-class="row-more-dropdown" arrow-class="row-more-arrow" show-arrow><button type="button" class="directory-more" :aria-label="t('vehicles.directoryActions')" @click.stop><IconMore :size="16" /></button><template #content><a-doption v-if="!canAddChild(node)" @click="editDirectory(node, undefined, true)">{{ t('vehicles.directoryDetail') }}</a-doption><a-doption @click="editDirectory(node)">{{ t('vehicles.edit') }}</a-doption><a-doption class="row-more-danger" @click="requestDelete(node)">{{ t('vehicles.delete') }}</a-doption></template></a-dropdown></template></a-tree>
     </aside>
   <section v-if="editor" class="directory-editor">
@@ -355,12 +376,12 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
     <!-- 基本信息：DESIGN.md · Form field layout（标签在上、控件 500px、必填星号在左、全局冒号） -->
     <section class="editor-block">
       <h2 class="block-title">{{ t('vehicles.basicInfo') }}</h2>
-      <a-alert v-if="directoryError" type="error">{{ t(`vehicles.${directoryError}`) }}</a-alert>
+      <a-alert v-if="directoryError && directoryError !== 'required'" type="error">{{ t(`vehicles.${directoryError}`) }}</a-alert>
       <AppFormLayout>
       <a-form :model="{ directoryName, directoryRegex }" layout="vertical" class="editor-form">
-        <a-form-item required>
+        <a-form-item required :validate-status="directoryError === 'required' ? 'error' : undefined" :help="directoryError === 'required' ? t('common.requiredInput', { field: t('vehicles.directoryName') }) : undefined">
           <template #label><span class="app-field-label">{{ t('vehicles.directoryName') }}</span></template>
-          <a-input v-model="directoryName" :disabled="editorLocked" :max-length="64" :placeholder="t('vehicles.directoryNamePlaceholder')" />
+          <a-input v-model="directoryName" :disabled="editorLocked" :max-length="64" :placeholder="t('vehicles.directoryNamePlaceholder')" @input="directoryError === 'required' && (directoryError = '')" />
         </a-form-item>
         <a-form-item>
           <template #label><span class="app-field-label">{{ t('vehicles.vinRegex') }}</span></template>
@@ -383,7 +404,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
       <form class="parts-filter" @submit.prevent="partApplied = partQuery">
         <div class="vehicle-filter-unit">
           <label class="app-field-label" for="part-query-filter">{{ t('vehicles.partSearch') }}</label>
-          <a-input id="part-query-filter" v-model="partQuery" class="app-filter-control" :placeholder="t('parts.input')" allow-clear @press-enter="partApplied = partQuery" @clear="partApplied = ''" />
+          <a-input id="part-query-filter" v-model="partQuery" class="app-filter-control" :max-length="200" :placeholder="t('parts.input')" allow-clear @press-enter="partApplied = partQuery" @clear="partApplied = ''" />
         </div>
         <a-button type="primary" html-type="submit"><template #icon><IconSearch :size="16" /></template>{{ t('vehicles.search') }}</a-button>
         <a-button class="app-btn-neutral" html-type="button" @click="partQuery = ''; partApplied = ''"><template #icon><IconRefresh :size="16" /></template>{{ t('vehicles.reset') }}</a-button>
@@ -411,7 +432,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
       <form class="vehicle-toolbar" @submit.prevent="applySearch">
         <div v-if="showCodeFilter" class="vehicle-filter-unit">
           <label class="app-field-label" for="vehicle-code-filter">{{ t('vehicles.code') }}</label>
-          <a-input id="vehicle-code-filter" v-model="query" class="app-filter-control" :placeholder="t('vehicles.filterInput')" allow-clear @press-enter="applySearch" @clear="applySearch" />
+          <a-input id="vehicle-code-filter" v-model="query" class="app-filter-control" :max-length="200" :placeholder="t('vehicles.filterInput')" allow-clear @press-enter="applySearch" @clear="applySearch" />
         </div>
         <div v-for="key in visibleDateFilterKeys" :key="key" class="vehicle-filter-unit"><label class="app-field-label">{{ t(`vehicles.${key}`) }}</label><a-range-picker v-model="dates[key]" class="app-filter-control" :placeholder="[t('vehicles.startDate'), t('vehicles.endDate')]" :aria-label="t(`vehicles.${key}`)" /></div>
         <a-button type="primary" @click="applySearch"><template #icon><IconSearch :size="16" /></template>{{ t('vehicles.search') }}</a-button>
@@ -448,7 +469,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
     <!-- 新建车辆抽屉（DESIGN.md · Drawer）：默认 500px 档；编辑抽屉 mask 不可关、脏表单走放弃确认；
          业务抽屉表面 = Fill-1 画布 + 白色 56px 头部/固定底栏 + 表单白卡；字段标签走 .app-field-label 全局冒号。 -->
     <a-drawer class="vehicle-form-drawer" :visible="modal" :width="'min(500px, 100vw)'" :title="t('vehicles.create')" :mask-closable="false" :esc-to-close="true" @cancel="closeVehicleDrawer">
-      <a-form :model="form" layout="vertical" class="vehicle-form"><a-alert v-if="error" type="error">{{ t(`vehicles.${error}`) }}</a-alert><a-form-item v-for="field in vehicleFormFields" :key="field" :required="['code', 'effective', 'region'].includes(field)"><template #label><span class="app-field-label">{{ t(`vehicles.${field}`) }}</span></template><a-date-picker v-if="field === 'effective'" v-model="form.effective" class="vehicle-full-control" :disabled-date="date => !!date && date.toLocaleDateString('sv-SE') < today()" /><a-select v-else-if="field === 'region'" v-model="form.region" :options="countryOptions" allow-search :placeholder="t('vehicles.regionPlaceholder')" /><a-select v-else-if="field === 'owner'" v-model="form.owner" :options="ownerOptions" allow-search allow-clear :placeholder="t('vehicles.ownerPlaceholder')" /><a-textarea v-else-if="field === 'description'" v-model="form.description" :max-length="500" show-word-limit :placeholder="t('vehicles.descriptionPlaceholder')" /><a-input v-else v-model="form[field]" :max-length="production === 'production' ? 17 : 50" show-word-limit :placeholder="t('vehicles.codePlaceholder')" /></a-form-item></a-form>
+      <a-form :model="form" layout="vertical" class="vehicle-form"><a-form-item v-for="field in vehicleFormFields" :key="field" :required="['code', 'effective', 'region'].includes(field)" :validate-status="fieldErrors[field] ? 'error' : undefined" :help="fieldErrors[field] || undefined"><template #label><span class="app-field-label">{{ t(`vehicles.${field}`) }}</span></template><a-date-picker v-if="field === 'effective'" v-model="form.effective" class="vehicle-full-control" :disabled-date="date => !!date && date.toLocaleDateString('sv-SE') < today()" @change="clearFieldError('effective')" /><a-select v-else-if="field === 'region'" v-model="form.region" :options="countryOptions" allow-search :placeholder="t('vehicles.regionPlaceholder')" @change="clearFieldError('region')" /><a-select v-else-if="field === 'owner'" v-model="form.owner" :options="ownerOptions" allow-search allow-clear :placeholder="t('vehicles.ownerPlaceholder')" @change="clearFieldError('owner')" /><a-textarea v-else-if="field === 'description'" v-model="form.description" :max-length="500" show-word-limit :placeholder="t('vehicles.descriptionPlaceholder')" @input="clearFieldError('description')" /><a-input v-else v-model="form[field]" :max-length="production === 'production' ? 17 : 50" show-word-limit :placeholder="t('vehicles.codePlaceholder')" @input="clearFieldError('code')" /></a-form-item></a-form>
       <template #footer>
         <div class="vehicle-drawer-footer">
           <a-button class="app-btn-neutral" @click="closeVehicleDrawer">{{ t('vehicles.cancel') }}</a-button>
@@ -474,7 +495,7 @@ function filterNode(node: TreeNodeData) { return String(node.title ?? '').toLowe
       </div>
       <template #footer><a-button type="primary" @click="directoryDetailVisible = false">{{ t('vehicles.close') }}</a-button></template>
     </a-drawer>
-    <a-modal v-model:visible="directoryModal" :title="t(directoryView ? 'vehicles.directoryDetail' : directoryTarget ? 'vehicles.editDirectory' : directoryParent ? 'vehicles.addChild' : 'vehicles.newDirectory')" :ok-text="t('vehicles.confirm')" :cancel-text="t('vehicles.cancel')" :on-before-ok="saveDirectory"><a-form :model="{ directoryName }" layout="vertical"><a-alert v-if="directoryError" type="error">{{ t(`vehicles.${directoryError}`) }}</a-alert><a-form-item required><template #label><span class="app-field-label">{{ t('vehicles.directoryName') }}</span></template><span v-if="directoryView">{{ directoryName }}</span><a-input v-else v-model="directoryName" :max-length="64" show-word-limit /></a-form-item><template v-if="leafDirectory"><a-form-item><template #label><span class="app-field-label">{{ t('vehicles.vinRegex') }}</span></template><span v-if="directoryView">{{ directoryRegex || '—' }}</span><a-input v-else v-model="directoryRegex" /></a-form-item><a-form-item><template #label><span class="app-field-label">{{ t('vehicles.parts') }}</span></template><span v-if="directoryView">{{ directoryParts.join(', ') || '—' }}</span><a-select v-else v-model="directoryParts" multiple allow-search allow-clear :options="partOptions" /></a-form-item></template></a-form></a-modal>
+    <a-modal v-model:visible="directoryModal" :title="t(directoryView ? 'vehicles.directoryDetail' : directoryTarget ? 'vehicles.editDirectory' : directoryParent ? 'vehicles.addChild' : 'vehicles.newDirectory')" :ok-text="t('vehicles.confirm')" :cancel-text="t('vehicles.cancel')" :on-before-ok="saveDirectory"><a-form :model="{ directoryName }" layout="vertical"><a-alert v-if="directoryError && directoryError !== 'required'" type="error">{{ t(`vehicles.${directoryError}`) }}</a-alert><a-form-item required :validate-status="directoryError === 'required' ? 'error' : undefined" :help="directoryError === 'required' ? t('common.requiredInput', { field: t('vehicles.directoryName') }) : undefined"><template #label><span class="app-field-label">{{ t('vehicles.directoryName') }}</span></template><span v-if="directoryView">{{ directoryName }}</span><a-input v-else v-model="directoryName" :max-length="64" show-word-limit @input="directoryError === 'required' && (directoryError = '')" /></a-form-item><template v-if="leafDirectory"><a-form-item><template #label><span class="app-field-label">{{ t('vehicles.vinRegex') }}</span></template><span v-if="directoryView">{{ directoryRegex || '—' }}</span><a-input v-else v-model="directoryRegex" /></a-form-item><a-form-item><template #label><span class="app-field-label">{{ t('vehicles.parts') }}</span></template><span v-if="directoryView">{{ directoryParts.join(', ') || '—' }}</span><a-select v-else v-model="directoryParts" multiple allow-search allow-clear :options="partOptions" /></a-form-item></template></a-form></a-modal>
     <a-modal v-model:visible="levelsModal" :title="t('vehicles.levelsTitle')" :width="560" :ok-text="t('vehicles.save')" :cancel-text="t('vehicles.cancel')" :ok-button-props="{ disabled: hierarchyLocked }" :on-before-ok="saveLevels" modal-class="vehicle-levels-dialog">
       <p class="levels-help">{{ t(hierarchyLocked ? 'vehicles.locked' : 'vehicles.levelsHelp') }}</p>
       <a-form :model="{ draftLevels }" layout="vertical"><a-form-item><template #label><span class="app-field-label">{{ t('vehicles.levelCount') }}</span></template><a-select v-model="draftLevels" :disabled="hierarchyLocked" :options="[2, 3, 4, 5, 6].map(value => ({ value, label: t('vehicles.levelOption', { count: value }) }))" /></a-form-item></a-form>

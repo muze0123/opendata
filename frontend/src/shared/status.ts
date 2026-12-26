@@ -10,7 +10,7 @@ const COMMON: Readonly<Record<string, StatusRole>> = {
   notStarted: 'neutral', pending: 'neutral', draft: 'neutral', paused: 'neutral', normal: 'neutral',
   inProgress: 'info', active: 'info', reviewing: 'info', review: 'info', submitted: 'info',
   completed: 'success', passed: 'success', pass: 'success', approved: 'success',
-  overdue: 'warning', high: 'warning', preferred: 'warning',
+  overdue: 'warning', high: 'warning', preferred: 'warning', disabled: 'warning', suspended: 'warning',
   rejected: 'danger', failed: 'danger', urgent: 'danger', voided: 'danger',
   submitting: 'neutral', withdrawn: 'neutral',
 };

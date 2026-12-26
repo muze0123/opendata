@@ -10,7 +10,7 @@ const current = ref<Setting>(); const roles = ref<Role[]>([]); const invalid = r
 const columns = computed(() => ['name','description','bubble','inbox','roles','actions'].map((key,i) => ({title:t(`messageSettings.${key}`),slotName:key,width:[180,320,140,150,190,80][i]})));
 function toggle(row:Setting,key:'bubble'|'inbox',value:boolean) {row[key]=value;if(key==='bubble'&&value)row.inbox=true;if(key==='inbox'&&!value)row.bubble=false;Message.success(t('messageSettings.saved'));}
 function edit(row:Setting){current.value=row;roles.value=[...row.roles];invalid.value=false;}
-function save(){if(!roles.value.length){invalid.value=true;Message.error(t('messageSettings.required'));return false;}if(current.value){current.value.roles=[...roles.value];}current.value=undefined;Message.success(t('messageSettings.saved'));return true;}
+function save(){if(!roles.value.length){invalid.value=true;return false;}if(current.value){current.value.roles=[...roles.value];}current.value=undefined;Message.success(t('messageSettings.saved'));return true;}
 </script>
 <template>
 <section class="settings" :aria-label="t('messageSettings.title')">
@@ -24,7 +24,7 @@ function save(){if(!roles.value.length){invalid.value=true;Message.error(t('mess
 <template #actions="{record}"><a-button type="text" @click="edit(record)">{{ t('messageSettings.edit') }}</a-button></template>
 </a-table>
 <a-modal :visible="!!current" :title="t('messageSettings.editTitle',{name:current?t(`messageSettings.type${current.id}`):''})" :ok-text="t('messageSettings.confirm')" :cancel-text="t('messageSettings.cancel')" :on-before-ok="save" @cancel="current=undefined">
-<a-form :model="{ roles }" layout="vertical"><a-form-item :label="t('messageSettings.roles')" required :help="invalid&&!roles.length?t('messageSettings.required'):''" :validate-status="invalid&&!roles.length?'error':undefined"><a-checkbox-group v-model="roles" direction="vertical"><a-checkbox v-for="role in ROLE_CODES" :key="role" :value="role">{{ t(`messageSettings.${role}`) }}</a-checkbox></a-checkbox-group></a-form-item></a-form>
+<a-form :model="{ roles }" layout="vertical"><a-form-item :label="t('messageSettings.roles')" required :help="invalid&&!roles.length?t('common.requiredSelect', { field: t('messageSettings.roles') }):''" :validate-status="invalid&&!roles.length?'error':undefined"><a-checkbox-group v-model="roles" direction="vertical" @change="invalid = false"><a-checkbox v-for="role in ROLE_CODES" :key="role" :value="role">{{ t(`messageSettings.${role}`) }}</a-checkbox></a-checkbox-group></a-form-item></a-form>
 </a-modal>
 </section>
 </template>

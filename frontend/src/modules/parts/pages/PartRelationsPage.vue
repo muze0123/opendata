@@ -8,7 +8,7 @@ import AppDetailList from '../../../design/components/AppDetailList.vue';
 import AppPagination from '../../../design/components/AppPagination.vue';
 import AppStatusTag from '../../../design/components/AppStatusTag.vue';
 import { statusRole } from '../../../shared/status';
-import { brandText, partTimeline, type PartStatus } from '../data/parts';
+import { brandText, partTimeline } from '../data/parts';
 
 const route = useRoute();
 const { t } = useI18n();
@@ -24,11 +24,16 @@ const pagedTasks = computed(() => tasks.value.slice((page.value - 1) * pageSize.
 const partFields = computed(() => {
   const record = part.value;
   if (!record) return [];
-  return ['code', 'name', 'regulationCode', 'certificate', 'certificateNo', 'certificateVersion', 'issueDate', 'model', 'brand', 'versionNote'].map(key => ({
-    key, label: t(`parts.${key}`), value: key === 'brand' ? (brandText(record.brand) || '—') : String(record[key as keyof typeof record] || '—'),
+  return ['code', 'name', 'regulationCode', 'certificateFiles', 'certificateNo', 'certificateVersion', 'issueDate', 'model', 'manufacturer', 'brand', 'versionNote'].map(key => ({
+    key,
+    label: t(key === 'certificateFiles' ? 'parts.certificate' : `parts.${key}`),
+    value: key === 'brand' ? (brandText(record.brand) || '—')
+      : key === 'certificateFiles' ? ((record.certificateFiles ?? []).map(file => file.name).join('、') || '—')
+        : String(record[key as keyof typeof record] || '—'),
   }));
 });
-function statusLabel(status: PartStatus | '') { return status ? t(`parts.statuses.${status}`) : t('parts.draft'); }
+/** 关联任务摘要使用任务自身四态（与零部件状态解耦，2026-12-25 停用改造裁决）。 */
+function taskStatusLabel(status: string) { return t(`businessTasks.statuses.${status}`) || status; }
 function eventLabel(action: string) { return t(`parts.events.${action}`); }
 const columns = computed(() => [
   ...(['taskCode', 'taskName', 'brand', 'series', 'model', 'taskPriority', 'certificateStatus'] as const).map((key, index) => ({
@@ -54,7 +59,7 @@ const columns = computed(() => [
         <header class="block-header"><h3>{{ t('parts.taskDetail') }}</h3></header>
         <template v-if="task">
           <AppDetailList :fields="[{ key: 'code', label: t('parts.taskCode'), value: task.code }, { key: 'name', label: t('parts.taskName'), value: task.name }]" />
-          <AppStatusTag :role="statusRole(task.status, 'certificates')" :label="statusLabel(task.status)" class="task-status" />
+          <AppStatusTag :role="statusRole(task.status, 'tasks')" :label="taskStatusLabel(task.status)" class="task-status" />
           <!-- 平台任务接口接入后在此展示任务执行详情。 -->
           <a-empty :description="t('parts.hmgPending')"><template #bottom>{{ t('parts.hmgHelp') }}</template></a-empty>
         </template>
@@ -67,7 +72,7 @@ const columns = computed(() => [
         <header class="block-header"><h3>{{ t('parts.relatedTasks') }}</h3></header>
         <a-table :columns="columns" :data="pagedTasks" row-key="id" :pagination="false" :bordered="false" :scroll="{ x: 1150 }">
           <template #priority="{ record }">{{ t(`parts.projectPriorities.${record.priority}`) }}</template>
-          <template #status="{ record }"><AppStatusTag :role="statusRole(record.status, 'certificates')" :label="statusLabel(record.status)" /></template>
+          <template #status="{ record }"><AppStatusTag :role="statusRole(record.status, 'tasks')" :label="taskStatusLabel(record.status)" /></template>
           <template #actions="{ record }"><router-link :to="`/data/parts/${part.id}/relations/tasks/${record.id}`">{{ t('parts.detail') }}</router-link></template>
           <template #empty><a-empty :description="t('parts.noTasks')" /></template>
         </a-table>
@@ -80,7 +85,7 @@ const columns = computed(() => [
           <a-timeline-item v-for="event in timeline" :key="event.id">
             <div class="timeline-heading"><strong>{{ eventLabel(event.action) }}</strong><time>{{ event.time }}</time></div>
             <p>{{ t('parts.eventDescription', { actor: event.actor, action: eventLabel(event.action), name: part.name }) }}</p>
-            <p v-if="event.comment" class="event-comment">{{ t('parts.eventOpinion', { comment: event.comment }) }}</p>
+            <p v-if="event.comment" class="event-comment">{{ t(`parts.${event.action === 'reject' ? 'eventRejectOpinion' : event.action === 'approve' ? 'eventApproveOpinion' : event.action === 'withdraw' ? 'eventWithdrawOpinion' : 'eventOpinion'}`, { comment: event.comment }) }}</p>
           </a-timeline-item>
         </a-timeline>
       </section>

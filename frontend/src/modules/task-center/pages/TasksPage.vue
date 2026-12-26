@@ -260,7 +260,8 @@ function resetFilters() {
 /* ------------------------------------------------------------------ 分页 */
 
 const page = ref(1);
-const pageSize = ref(10);
+/** 2026-12-25 用户裁决（PRD 修订）：任务列表默认每页 20 条。 */
+const pageSize = ref(20);
 const jumpPage = ref(1);
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredTasks.value.length / pageSize.value)));
@@ -403,14 +404,14 @@ function onEditOrchestration() { router.push({ name: 'task-orchestration' }); }
             :class="{ 'filter-field--range': setting.key === 'createdRange' || setting.key === 'updatedRange' }"
           >
             <span class="app-field-label">{{ filterLabel(setting.key) }}</span>
-            <a-input v-if="setting.key === 'name'" v-model="draftFilters.name" class="app-filter-control" allow-clear :placeholder="t('tasks.filters.input')" @press-enter="applyFilters" />
-            <a-input v-else-if="setting.key === 'taskId'" v-model="draftFilters.taskId" class="app-filter-control" allow-clear :placeholder="t('tasks.filters.input')" @press-enter="applyFilters" />
+            <a-input v-if="setting.key === 'name'" v-model="draftFilters.name" class="app-filter-control" :max-length="200" allow-clear :placeholder="t('tasks.filters.input')" @press-enter="applyFilters" />
+            <a-input v-else-if="setting.key === 'taskId'" v-model="draftFilters.taskId" class="app-filter-control" :max-length="200" allow-clear :placeholder="t('tasks.filters.input')" @press-enter="applyFilters" />
             <a-select v-else-if="setting.key === 'status'" v-model="draftFilters.status" class="app-filter-control" allow-clear :placeholder="t('tasks.filters.all')" :options="statusOptions" />
             <a-select v-else-if="setting.key === 'priority'" v-model="draftFilters.priority" class="app-filter-control" allow-clear :placeholder="t('tasks.filters.all')" :options="priorityOptions" />
             <a-select v-else-if="setting.key === 'sourceApp'" v-model="draftFilters.sourceApp" class="app-filter-control" allow-clear :placeholder="t('tasks.filters.all')" :options="appOptions" />
             <a-select v-else-if="setting.key === 'targetApp'" v-model="draftFilters.targetApp" class="app-filter-control" allow-clear :placeholder="t('tasks.filters.all')" :options="appOptions" />
-            <a-input v-else-if="setting.key === 'project'" v-model="draftFilters.project" class="app-filter-control" allow-clear :placeholder="t('tasks.filters.input')" @press-enter="applyFilters" />
-            <a-input v-else-if="setting.key === 'vehicle'" v-model="draftFilters.vehicle" class="app-filter-control" allow-clear :placeholder="t('tasks.filters.input')" @press-enter="applyFilters" />
+            <a-input v-else-if="setting.key === 'project'" v-model="draftFilters.project" class="app-filter-control" :max-length="200" allow-clear :placeholder="t('tasks.filters.input')" @press-enter="applyFilters" />
+            <a-input v-else-if="setting.key === 'vehicle'" v-model="draftFilters.vehicle" class="app-filter-control" :max-length="200" allow-clear :placeholder="t('tasks.filters.input')" @press-enter="applyFilters" />
             <a-range-picker v-else-if="setting.key === 'createdRange'" v-model="draftFilters.createdRange" class="app-filter-control" :placeholder="[t('tasks.filters.startDate'), t('tasks.filters.endDate')]" />
             <a-range-picker v-else v-model="draftFilters.updatedRange" class="app-filter-control" :placeholder="[t('tasks.filters.startDate'), t('tasks.filters.endDate')]" />
           </label>
@@ -498,7 +499,7 @@ function onEditOrchestration() { router.push({ name: 'task-orchestration' }); }
         <span class="pagination-total">{{ t('tasks.pagination.total', { count: filteredTasks.length }) }}</span>
         <div class="pagination-pages">
           <a-select class="app-page-size" :model-value="pageSize" :aria-label="t('tasks.pagination.pageSizeAria')" @update:model-value="handlePageSizeChange">
-            <a-option v-for="size in [10, 50, 100, 500]" :key="size" :value="size">{{ t('tasks.pagination.perPage', { count: size }) }}</a-option>
+            <a-option v-for="size in [10, 20, 50, 100, 500]" :key="size" :value="size">{{ t('tasks.pagination.perPage', { count: size }) }}</a-option>
           </a-select>
           <button class="pagination-arrow" type="button" :disabled="page === 1" :aria-label="t('tasks.pagination.previous')" @click="setPage(page - 1)"><IconLeft /></button>
           <button

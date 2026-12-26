@@ -3,8 +3,8 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
-import { Message, type FormInstance } from '@arco-design/web-vue';
-import { IconClose, IconFile, IconFilePdf, IconEye, IconLeft, IconUpload, IconDownload, IconFolder, IconFilter, IconMore, IconPlus, IconRefresh, IconSearch, IconSettings } from '@arco-design/web-vue/es/icon';
+import { Message, type FormInstance, type TableColumnData } from '@arco-design/web-vue';
+import { IconClose, IconFile, IconFilePdf, IconEye, IconHistory, IconLeft, IconUpload, IconDownload, IconFolder, IconFilter, IconMore, IconPlus, IconRefresh, IconSearch, IconSettings } from '@arco-design/web-vue/es/icon';
 import AttachmentPreview from '../components/AttachmentPreview.vue';
 import BrandItemsEditor from '../components/BrandItemsEditor.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
@@ -21,7 +21,7 @@ import { cachePartDetail, readPartDetail } from '../data/detailSnapshot';
 import { useTaskCenterStore } from '../../task-center/stores/taskCenter';
 import { regulationRows } from '../../regulations/data/regulations';
 import {
-  CURRENT_USER, PART_STATUSES, brandHasContent, brandText, emptyBrandItem, partTimeline, seedPart, taskTime,
+  CURRENT_USER, MAX_CERTIFICATE_FILES, PART_STATUSES, brandHasContent, brandText, emptyBrandItem, partTimeline, seedPart, taskTime,
   emptyPart, toBrandItems, type BrandItem, type Part, type PartAttachment, type Segment, type PartStatus,
 } from '../data/parts';
 
@@ -105,21 +105,22 @@ async function submitImport() {
 interface PartFilterState {
   keyword: string; name: string; regulationCode: string; regulationName: string;
   status: PartStatus | ''; certificateNo: string; certificateVersion: string;
-  issueDates: string[]; model: string; brand: string;
+  issueDates: string[]; model: string; brand: string; manufacturer: string;
   creator: string; createdDates: string[]; updater: string; updatedDates: string[];
 }
 const query: PartFilterState = reactive({
   keyword: '', name: '', regulationCode: '', regulationName: '', status: '', certificateNo: '',
-  certificateVersion: '', issueDates: [], model: '', brand: '',
+  certificateVersion: '', issueDates: [], model: '', brand: '', manufacturer: '',
   creator: '', createdDates: [], updater: '', updatedDates: [],
 });
 const applied = ref<PartFilterState>(JSON.parse(JSON.stringify(query)));
 const FILTER_KEYS = [
   'keyword', 'name', 'regulationCode', 'regulationName', 'status', 'certificateNo', 'certificateVersion',
-  'issueDates', 'model', 'brand', 'creator', 'createdDates', 'updater', 'updatedDates',
+  'issueDates', 'model', 'brand', 'manufacturer', 'creator', 'createdDates', 'updater', 'updatedDates',
 ] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
-const HIDDEN_FILTERS: readonly FilterKey[] = ['regulationName', 'certificateNo', 'certificateVersion', 'model', 'brand', 'creator', 'updater', 'updatedDates'];
+/** 生成厂筛选默认隐藏（2026-12-25 用户裁决），可手动显示后按包含匹配过滤。 */
+const HIDDEN_FILTERS: readonly FilterKey[] = ['regulationName', 'certificateNo', 'certificateVersion', 'model', 'brand', 'manufacturer', 'creator', 'updater', 'updatedDates'];
 const defaultFilterSettings: { key: FilterKey; visible: boolean }[] = FILTER_KEYS.map(key => ({ key, visible: !HIDDEN_FILTERS.includes(key) }));
 const filterSettings = ref(defaultFilterSettings.map(item => ({ ...item })));
 const filterSettingsOpen = ref(false);
@@ -128,7 +129,7 @@ const visibleFilterKeys = computed(() => filterSettings.value.filter(item => ite
 const FILTER_LABEL_KEYS: Record<FilterKey, string> = {
   keyword: 'search', name: 'name', regulationCode: 'regulationCode', regulationName: 'regulationName',
   status: 'status', certificateNo: 'certificateNo', certificateVersion: 'certificateVersion',
-  issueDates: 'issueDate', model: 'model', brand: 'brand',
+  issueDates: 'issueDate', model: 'model', brand: 'brand', manufacturer: 'manufacturer',
   creator: 'creator', createdDates: 'createdAt', updater: 'updater', updatedDates: 'updatedAt',
 };
 function filterLabel(key: FilterKey) {
@@ -154,11 +155,12 @@ const statusOptions = computed(() => PART_STATUSES.map(code => ({ value: code, l
 
 const COLUMN_KEYS = [
   'code', 'name', 'regulationCode', 'certificateNo', 'certificateVersion',
-  'issueDate', 'issuer', 'agency', 'validUntil', 'model', 'brand',
-  'creator', 'createdAt', 'updater', 'updatedAt', 'status',
+  'issueDate', 'issuer', 'agency', 'validUntil', 'model', 'brand', 'manufacturer',
+  'creator', 'createdAt', 'updater', 'updatedAt', 'disabledAt', 'status',
 ] as const;
 type ColumnKey = (typeof COLUMN_KEYS)[number];
-const HIDDEN_COLUMNS: readonly ColumnKey[] = ['issuer', 'agency', 'validUntil', 'model', 'brand', 'creator', 'updater', 'updatedAt'];
+/** 生成厂列与停用时间列默认隐藏（2026-12-25 用户裁决）：生成厂在商标列后，可手动显示。 */
+const HIDDEN_COLUMNS: readonly ColumnKey[] = ['issuer', 'agency', 'validUntil', 'model', 'brand', 'manufacturer', 'creator', 'updater', 'updatedAt', 'disabledAt'];
 const defaultColumnSettings = COLUMN_KEYS.map(key => ({
   key,
   visible: !HIDDEN_COLUMNS.includes(key),
@@ -190,6 +192,7 @@ const filtered = computed(() => rows.value.filter(row =>
   within(applied.value.issueDates, row.issueDate) &&
   (!applied.value.model || row.model.toLowerCase().includes(applied.value.model.toLowerCase())) &&
   (!applied.value.brand || brandText(row.brand).toLowerCase().includes(applied.value.brand.toLowerCase())) &&
+  (!applied.value.manufacturer || row.manufacturer.toLowerCase().includes(applied.value.manufacturer.toLowerCase())) &&
   (!applied.value.creator || row.creator === applied.value.creator) &&
   within(applied.value.createdDates, row.createdAt.slice(0, 10)) &&
   (!applied.value.updater || row.updater === applied.value.updater) &&
@@ -201,10 +204,11 @@ const pageSize = ref(10);
 /** 排序在过滤后、分页前的数据层完成；Arco 列 sorter:true 只负责图标与方向（DESIGN.md · Table 排序条款）。 */
 const sortField = ref<ColumnKey>();
 const sortDirection = ref<'ascend' | 'descend' | ''>('');
-/** 各列的排序取值：商标用 brandText 摘要，状态用本地化标签，日期时间保持字符串序（YYYY-MM-DD 与 sv-SE 格式天然可比较）。 */
+/** 各列的排序取值：商标用 brandText 摘要，状态用本地化标签，停用时间未停用排最后，日期时间保持字符串序（YYYY-MM-DD 与 sv-SE 格式天然可比较）。 */
 function sortValue(row: Part, key: ColumnKey): string {
   if (key === 'brand') return brandText(row.brand);
   if (key === 'status') return statusLabel(row.status);
+  if (key === 'disabledAt') return row.disabledAt ?? '';
   return String(row[key] ?? '');
 }
 const sorted = computed(() => {
@@ -225,7 +229,7 @@ function applyFilters() { applied.value = JSON.parse(JSON.stringify(query)); pag
 function resetFilters() {
   Object.assign(query, {
     keyword: '', name: '', regulationCode: '', regulationName: '', status: '', certificateNo: '',
-    certificateVersion: '', issueDates: [], model: '', brand: '', creator: '', createdDates: [], updater: '', updatedDates: [],
+    certificateVersion: '', issueDates: [], model: '', brand: '', manufacturer: '', creator: '', createdDates: [], updater: '', updatedDates: [],
   });
   applyFilters();
 }
@@ -244,7 +248,7 @@ const columns = computed(() => freezeEdgeColumns([
   ...columnSettings.value.filter(item => item.visible).map(item => ({
     title: t(item.key === 'status' ? 'parts.status' : `parts.${item.key}`),
     dataIndex: item.key,
-    slotName: item.key === 'status' ? 'status' : item.key === 'brand' ? 'brand' : undefined,
+    slotName: item.key === 'status' ? 'status' : item.key === 'brand' ? 'brand' : item.key === 'disabledAt' ? 'disabledAt' : undefined,
     width: item.key === 'code' ? 170 : 150,
     sortable: { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend')[], sorter: true, sortOrder: sortField.value === item.key ? sortDirection.value : undefined },
     ellipsis: true,
@@ -271,7 +275,7 @@ function formState() {
   return JSON.stringify({
     form: {
       ...form,
-      certificateFile: form.certificateFile?.name,
+      certificateFiles: form.certificateFiles.map(item => item.name),
       brand: form.brand.map(item => ({ ...item, image: item.image?.name })),
     },
     variable: variable.value,
@@ -286,7 +290,7 @@ function open(row?: Part) {
   Object.assign(form, JSON.parse(JSON.stringify(source)));
   // 附件必须显式赋值：Object.assign 不覆盖 absent 键（新增会带出旧文件）；
   // 且 JSON 克隆会把 File 变成 {}，编辑时需从源行浅拷贝恢复。
-  form.certificateFile = source.certificateFile ? { ...source.certificateFile } : undefined;
+  form.certificateFiles = (source.certificateFiles ?? []).map(item => ({ ...item }));
   // 商标行同样需从源记录恢复文件引用，并兼容旧富文本字符串。
   form.brand = toBrandItems(source.brand);
   variable.value = '';
@@ -295,27 +299,34 @@ function open(row?: Part) {
   formRef.value?.clearValidate();
 }
 /**
- * 抽屉字段顺序（2026-11-23 用户裁决）：
- * 编号（独立逻辑）→ 法规编号 → 名称 → 商标(结构化表格) → 型号 → 证书编号 → 版本号 →
+ * 抽屉字段顺序（2026-11-23 用户裁决；2026-12-25 商标后新增生成厂）：
+ * 编号（独立逻辑）→ 法规编号 → 名称 → 商标(结构化表格) → 生成厂 → 型号 → 证书编号 → 版本号 →
  * 签发日期 → 签发机构 → 认证机构 → 有效期至 → 零部件证书(纯上传) → 版本说明。
  */
-const DETAIL_FIELDS = ['regulationCode', 'name', 'brand', 'model', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil'] as const;
-const requiredFields = ['regulationCode', 'name', 'model', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil'] as const;
+const DETAIL_FIELDS = ['regulationCode', 'name', 'brand', 'manufacturer', 'model', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil'] as const;
+const requiredFields = ['regulationCode', 'name', 'manufacturer', 'model', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil'] as const;
+/** 字段级必填提示（2026-12-25 全局优化）：每条规则给出具体「请输入/请选择+字段名」，在控件下方红字展示 */
+const DATE_FIELDS = ['issueDate', 'validUntil'] as const;
+function requiredMessage(field: string): string {
+  return (DATE_FIELDS as readonly string[]).includes(field) || field === 'regulationCode'
+    ? t('common.requiredSelect', { field: t(`parts.${field}`) })
+    : t('common.requiredInput', { field: t(`parts.${field}`) });
+}
 const fieldRules = computed(() => Object.fromEntries(requiredFields.map(field => [field, [
-  { required: true, message: t('parts.required') },
-  { validator: (value: string, callback: (error?: string) => void) => callback(String(value ?? '').trim() ? undefined : t('parts.required')) },
+  { required: true, message: requiredMessage(field) },
+  { validator: (value: string, callback: (error?: string) => void) => callback(String(value ?? '').trim() ? undefined : requiredMessage(field)) },
 ]])));
 const rules = computed(() => ({
   ...fieldRules.value,
   // 商标必填：至少一行有名称文本或已上传图片；required:true 仅负责渲染 Arco 必填星号。
   brand: [
-    { required: true, message: t('parts.required') },
-    { validator: (value: BrandItem[], callback: (error?: string) => void) => callback(brandHasContent(value) ? undefined : t('parts.required')) },
+    { required: true, message: t('parts.brandRequired') },
+    { validator: (value: BrandItem[], callback: (error?: string) => void) => callback(brandHasContent(value) ? undefined : t('parts.brandRequired')) },
   ],
-  // 附件必传：required:true 让 Arco 渲染必填星号，validator 兜住「有 name 无 file」等边界。
-  certificateFile: [
-    { required: true, message: t('parts.required') },
-    { validator: (_value: PartAttachment | undefined, callback: (error?: string) => void) => callback(form.certificateFile ? undefined : t('parts.required')) },
+  // 证书文档必传（至少 1 份、最多 5 份）：required:true 让 Arco 渲染必填星号，validator 兜住数量边界。
+  certificateFiles: [
+    { required: true, message: t('parts.attachmentRequired') },
+    { validator: (_value: PartAttachment[] | undefined, callback: (error?: string) => void) => callback(form.certificateFiles.length ? undefined : t('parts.attachmentRequired')) },
   ],
 }));
 
@@ -325,16 +336,31 @@ function attachmentIcon(fileName: string) {
 }
 const certificateInput = ref<HTMLInputElement>();
 function chooseAttachment() {
+  if (form.certificateFiles.length >= MAX_CERTIFICATE_FILES) return;
   if (certificateInput.value) { certificateInput.value.value = ''; certificateInput.value.click(); }
 }
-function selectAttachment(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
-  if (!file) return;
-  if (!/\.(png|pdf|doc|docx)$/i.test(file.name) || file.size > 20 * 1024 * 1024) {
-    Message.error(t('parts.fileError'));
-    return;
+/** 支持一次选择多份证书文档：格式 png/pdf/doc/docx、单份 ≤20MB、总数不超过 5 份。 */
+function selectAttachments(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  input.value = '';
+  if (!files.length) return;
+  let invalid = false;
+  const accepted: PartAttachment[] = [];
+  for (const file of files) {
+    if (!/\.(png|pdf|doc|docx)$/i.test(file.name) || file.size > 20 * 1024 * 1024) { invalid = true; continue; }
+    accepted.push({ name: file.name, file });
   }
-  form.certificateFile = { name: file.name, file };
+  if (invalid) Message.error(t('parts.fileError'));
+  const remaining = Math.max(0, MAX_CERTIFICATE_FILES - form.certificateFiles.length);
+  if (accepted.length > remaining) Message.error(t('parts.fileCountError', { count: MAX_CERTIFICATE_FILES }));
+  if (remaining > 0 && accepted.length) {
+    form.certificateFiles.push(...accepted.slice(0, remaining));
+    formRef.value?.clearValidate('certificateFiles');
+  }
+}
+function removeAttachment(index: number) {
+  form.certificateFiles.splice(index, 1);
 }
 function previewUrl(attachment?: PartAttachment) {
   // 刷新后 localStorage 只留文件名（File 不可序列化），此时不给 URL 而是由调用方提示。
@@ -405,17 +431,15 @@ function configure() {
 }
 
 /* ---------------------------------------- 保存草稿 / 提交 / 删除 / 复制 / 撤回 */
-/** 附件必传校验：提交时零部件证书与商标的附件缺一不可（保存草稿不强制）。 */
-function attachmentsMissing(): boolean {
-  return !form.certificateFile;
-}
 async function save(draft = false) {
   if (!draft) {
-    if (await formRef.value?.validate()) {
-      formRef.value?.scrollToField(requiredFields.find(field => !String(form[field] ?? '').trim()) ?? 'name');
+    // 必填/附件错误均由 a-form-item 行内红字呈现，聚焦首个错误字段（2026-12-25 全局优化）
+    const validationErrors = await formRef.value?.validate();
+    if (validationErrors) {
+      const first = Object.keys(validationErrors)[0];
+      if (first) formRef.value?.scrollToField(first);
       return;
     }
-    if (attachmentsMissing()) { Message.error(t('parts.attachmentRequired')); return; }
     if (custom.value && lockedSegments.value.some(s => s.kind === 'variable') && !form.id && !/^[A-Za-z0-9]+$/.test(variable.value.trim())) {
       Message.error(t('parts.invalidVariable')); return;
     }
@@ -424,7 +448,7 @@ async function save(draft = false) {
   const base = JSON.parse(JSON.stringify(form)) as Part;
   // JSON 克隆会把 File 变成 {}，附件必须从 form 按浅拷贝恢复，
   // 否则详情页预览/下载拿到的 file 不是 Blob，createObjectURL 直接抛错。
-  base.certificateFile = form.certificateFile ? { ...form.certificateFile } : undefined;
+  base.certificateFiles = form.certificateFiles.map(item => ({ ...item }));
   // 商标图片文件同样不能经 JSON 克隆，按行索引从活动表单恢复引用。
   base.brand = form.brand.map((item, index) => {
     const live = form.brand[index]?.image;
@@ -471,16 +495,60 @@ function confirmWithdraw() {
   Message.success(t('parts.withdrawn'));
 }
 
+/** 停用/启用二次确认目标（2026-12-25 用户裁决，与撤回同弹窗形态）：仅确认后原子写状态、时间与停用记录。 */
+const disableTarget = ref<Part>();
+const enableTarget = ref<Part>();
+function disablePart(row: Part) {
+  if (row.status !== 'completed') return;
+  disableTarget.value = row;
+}
+function enablePart(row: Part) {
+  if (row.status !== 'disabled') return;
+  enableTarget.value = row;
+}
+function confirmDisable() {
+  const row = disableTarget.value;
+  if (!row) return;
+  const now = taskTime();
+  row.status = 'disabled';
+  row.disabledAt = now;
+  row.updater = CURRENT_USER;
+  row.updatedAt = now;
+  row.events.push({ id: crypto.randomUUID(), action: 'disable', actor: CURRENT_USER, time: now });
+  row.disableRecords = [{ id: crypto.randomUUID(), partId: row.id, partCode: row.code, partName: row.name, operator: CURRENT_USER, disabledAt: now }, ...(row.disableRecords ?? [])];
+  cachePartDetail(row);
+  disableTarget.value = undefined;
+  Message.success(t('parts.disabled'));
+}
+function confirmEnable() {
+  const row = enableTarget.value;
+  if (!row) return;
+  const now = taskTime();
+  row.status = 'completed';
+  row.updater = CURRENT_USER;
+  row.updatedAt = now;
+  row.events.push({ id: crypto.randomUUID(), action: 'enable', actor: CURRENT_USER, time: now });
+  const record = (row.disableRecords ?? []).find(item => !item.enabledAt);
+  if (record) record.enabledAt = now;
+  cachePartDetail(row);
+  enableTarget.value = undefined;
+  Message.success(t('parts.enabled'));
+}
+
 /** 状态-操作矩阵（2026-11-20 用户确认）。视角：submitter=提交人 / approver=审批人；本地演示默认提交人视角。 */
-type RowAction = 'detail' | 'edit' | 'delete' | 'withdraw' | 'approve';
+type RowAction = 'detail' | 'edit' | 'delete' | 'withdraw' | 'approve' | 'disable' | 'enable';
 const perspective = ref<'submitter' | 'approver'>('submitter');
-/** 状态-操作矩阵（2026-11-23 用户裁决：去掉复制）。 */
+/**
+ * 状态-操作矩阵（2026-11-23 用户裁决去掉复制；2026-12-25 用户裁决新增停用/启用）：
+ * 已启用=详情+停用+删除；已停用=详情+启用+删除；停用/启用均弹共享确认弹窗二次确认。
+ */
 const ROW_ACTIONS: Record<PartStatus | '', RowAction[]> = {
   submitting: ['detail', 'edit', 'delete'],
   reviewing: ['detail', 'withdraw', 'delete'],
-  completed: ['detail', 'delete'],
+  completed: ['detail', 'disable', 'delete'],
   rejected: ['detail', 'edit', 'delete'],
   withdrawn: ['detail', 'edit', 'delete'],
+  disabled: ['detail', 'enable', 'delete'],
   '': ['detail', 'edit', 'delete'],
 };
 function rowActions(status: PartStatus | ''): RowAction[] {
@@ -499,12 +567,16 @@ const ROW_ACTION_LABEL: Record<RowAction, () => string> = {
   delete: () => t('parts.delete'),
   withdraw: () => t('parts.withdraw'),
   approve: () => t('parts.approve'),
+  disable: () => t('parts.disable'),
+  enable: () => t('parts.enable'),
 };
 const ROW_ACTION_HANDLER: Record<RowAction, (row: Part) => void> = {
   detail: row => void router.push(`/data/parts/${row.id}`),
   edit: row => open(row),
   delete: row => { deleting.value = row; },
   withdraw: row => withdraw(row),
+  disable: row => disablePart(row),
+  enable: row => enablePart(row),
   approve: row => void router.push({ path: `/data/parts/${row.id}`, query: { mode: 'approval' } }),
 };
 
@@ -540,6 +612,21 @@ function confirmReview() {
   Message.success(t('parts.reviewed'));
   void router.push('/data/parts');
 }
+
+/* ---------------------------------------- 停用记录抽屉（2026-12-25 用户裁决） */
+const disableRecordsOpen = ref(false);
+/** 全库停用记录：跨零部件汇总，按停用时间倒序；行内含当前状态列（实时取行状态）。 */
+const disableRecords = computed(() => rows.value
+  .flatMap(row => (row.disableRecords ?? []).map(record => ({ ...record, status: row.status })))
+  .sort((a, b) => b.disabledAt.localeCompare(a.disabledAt)));
+const disableRecordColumns = computed<TableColumnData[]>(() => [
+  { title: t('parts.disableRecordsCol.code'), dataIndex: 'partCode', width: 140, ellipsis: true, tooltip: true },
+  { title: t('parts.disableRecordsCol.name'), dataIndex: 'partName', width: 200, ellipsis: true, tooltip: true },
+  { title: t('parts.disableRecordsCol.operator'), dataIndex: 'operator', width: 110 },
+  { title: t('parts.disableRecordsCol.disabledAt'), dataIndex: 'disabledAt', width: 170 },
+  { title: t('parts.disableRecordsCol.enabledAt'), slotName: 'enabledAt', width: 170 },
+  { title: t('parts.disableRecordsCol.status'), slotName: 'status', width: 110 },
+]);
 
 /* ---------------------------------------- 关联任务 */
 const taskColumns = computed(() => [
@@ -583,43 +670,63 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
           <header class="block-header">
             <h3>{{ t('parts.basic') }}</h3>
           </header>
-          <!-- 基本信息：与证书/法规详情一致的 app-detail-list 三列布局（标签值同行、16px 栅栏） -->
-          <dl class="app-detail-list part-basic-fields">
-            <div v-for="field in ['code', 'name', 'status', 'regulationCode', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil', 'model', 'creator', 'createdAt', 'updater', 'updatedAt'] as const" :key="field" class="app-detail-row">
-              <dt class="app-detail-label">{{ t(`parts.${field}`) }}</dt>
-              <dd class="app-detail-value"><AppStatusTag v-if="field === 'status'" :role="statusTag(detail.status)" :label="statusLabel(detail.status)" /><template v-else>{{ detail[field] || '—' }}</template></dd>
-            </div>
-            <!-- 零部件证书：纯附件（预览/下载）；商标：结构化行（名称/图片）逐行展示。 -->
-            <div class="app-detail-row">
-              <dt class="app-detail-label">{{ t('parts.certificate') }}</dt>
-              <dd class="app-detail-value">
-                <div class="part-file-cell">
-                  <div v-if="detail.certificateFile" class="part-file-actions">
-                    <span class="part-file-name">{{ detail.certificateFile.name }}</span>
-                    <a-button type="text" :aria-label="t('parts.filePreview')" :title="t('parts.filePreview')" @click="previewAttachment(detail.certificateFile)"><template #icon><IconEye :size="16" /></template></a-button>
-                    <a-button type="text" :aria-label="t('parts.downloadFile')" :title="t('parts.downloadFile')" @click="downloadAttachment(detail.certificateFile)"><template #icon><IconDownload :size="16" /></template></a-button>
+          <!-- 基本信息分块展示（2026-12-25 用户裁决）：基础信息 → 证书信息 → 其他信息 -->
+          <div class="part-detail-block">
+            <h4 class="part-detail-block-title">{{ t('parts.basicBlock') }}</h4>
+            <dl class="app-detail-list part-basic-fields">
+              <div v-for="field in ['code', 'name', 'brand', 'model', 'regulationCode', 'manufacturer'] as const" :key="field" class="app-detail-row">
+                <dt class="app-detail-label">{{ t(`parts.${field}`) }}</dt>
+                <dd class="app-detail-value">
+                  <div v-if="field === 'brand' && detailBrandItems.length" class="part-brand-preview">
+                    <template v-for="(item, index) in detailBrandItems" :key="item.id">
+                      <span v-if="index" class="part-brand-separator" aria-hidden="true">、</span>
+                      <span v-if="item.type === 'image'" class="part-brand-preview-value">
+                        <a-image v-if="brandImageUrl(item)" :src="brandImageUrl(item)" :alt="item.image?.name || t('parts.brandType.image')" :width="40" :height="40" fit="contain" class="part-brand-preview-img" />
+                        <span v-else class="part-brand-missing" :title="t('parts.fileUnavailable')">{{ item.image?.name }}</span>
+                      </span>
+                      <span v-else class="part-brand-preview-value">{{ item.value.trim() }}</span>
+                    </template>
+                  </div>
+                  <template v-else>{{ field === 'brand' ? '—' : (detail[field] || '—') }}</template>
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="part-detail-block">
+            <h4 class="part-detail-block-title">{{ t('parts.certificateBlock') }}</h4>
+            <dl class="app-detail-list part-basic-fields">
+              <div v-for="field in ['issueDate', 'issuer', 'agency', 'validUntil', 'certificateNo', 'certificateVersion'] as const" :key="field" class="app-detail-row">
+                <dt class="app-detail-label">{{ t(`parts.${field}`) }}</dt>
+                <dd class="app-detail-value">{{ detail[field] || '—' }}</dd>
+              </div>
+              <!-- 证书文档：0–5 份，逐份提供预览/下载 -->
+              <div class="app-detail-row">
+                <dt class="app-detail-label">{{ t('parts.certificate') }}</dt>
+                <dd class="app-detail-value">
+                  <div v-if="(detail.certificateFiles ?? []).length" class="part-file-cell">
+                    <div v-for="(file, index) in detail.certificateFiles" :key="`${file.name}-${index}`" class="part-file-actions">
+                      <component :is="attachmentIcon(file.name)" :size="16" class="part-file-type" />
+                      <span class="part-file-name">{{ file.name }}</span>
+                      <a-button type="text" :aria-label="t('parts.filePreview')" :title="t('parts.filePreview')" @click="previewAttachment(file)"><template #icon><IconEye :size="16" /></template></a-button>
+                      <a-button type="text" :aria-label="t('parts.downloadFile')" :title="t('parts.downloadFile')" @click="downloadAttachment(file)"><template #icon><IconDownload :size="16" /></template></a-button>
+                    </div>
                   </div>
                   <span v-else>—</span>
-                </div>
-              </dd>
-            </div>
-            <div class="app-detail-row">
-              <dt class="app-detail-label">{{ t('parts.brand') }}</dt>
-              <dd class="app-detail-value">
-                <div v-if="detailBrandItems.length" class="part-brand-preview">
-                  <template v-for="(item, index) in detailBrandItems" :key="item.id">
-                    <span v-if="index" class="part-brand-separator" aria-hidden="true">、</span>
-                    <span v-if="item.type === 'image'" class="part-brand-preview-value">
-                      <a-image v-if="brandImageUrl(item)" :src="brandImageUrl(item)" :alt="item.image?.name || t('parts.brandType.image')" :width="40" :height="40" fit="contain" class="part-brand-preview-img" />
-                      <span v-else class="part-brand-missing" :title="t('parts.fileUnavailable')">{{ item.image?.name }}</span>
-                    </span>
-                    <span v-else class="part-brand-preview-value">{{ item.value.trim() }}</span>
-                  </template>
-                </div>
-                <span v-else>—</span>
-              </dd>
-            </div>
-          </dl>
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="part-detail-block">
+            <h4 class="part-detail-block-title">{{ t('parts.otherBlock') }}</h4>
+            <dl class="app-detail-list part-basic-fields">
+              <div v-for="field in ['status', 'creator', 'createdAt', 'updater', 'updatedAt', 'disabledAt'] as const" :key="field" class="app-detail-row">
+                <dt class="app-detail-label">{{ t(field === 'status' ? 'parts.status' : `parts.${field}`) }}</dt>
+                <dd class="app-detail-value"><AppStatusTag v-if="field === 'status'" :role="statusTag(detail.status)" :label="statusLabel(detail.status)" /><template v-else-if="field === 'disabledAt'">{{ detail.disabledAt || '—' }}</template><template v-else>{{ detail[field] || '—' }}</template></dd>
+              </div>
+            </dl>
+          </div>
         </section>
 
         <!-- 版本信息区块按用户要求隐藏，保留代码以便后续恢复 -->
@@ -644,7 +751,7 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
             <a-timeline-item v-for="event in timeline" :key="event.id">
               <div class="timeline-heading"><strong>{{ eventLabel(event.action) }}</strong><time>{{ event.time }}</time></div>
               <p>{{ t('parts.eventDescription', { actor: event.actor, action: eventLabel(event.action), name: detail.name }) }}</p>
-              <p v-if="event.comment" class="event-comment">{{ t('parts.eventOpinion', { comment: event.comment }) }}</p>
+              <p v-if="event.comment" class="event-comment">{{ t(`parts.${event.action === 'reject' ? 'eventRejectOpinion' : event.action === 'approve' ? 'eventApproveOpinion' : event.action === 'withdraw' ? 'eventWithdrawOpinion' : 'eventOpinion'}`, { comment: event.comment }) }}</p>
             </a-timeline-item>
           </a-timeline>
         </section>
@@ -663,16 +770,17 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
       <form class="region filters" @submit.prevent="applyFilters">
         <div v-for="key in visibleFilterKeys" :key="key" class="parts-filter-field">
           <label class="app-field-label" :for="`parts-${key}-filter`">{{ filterLabel(key) }}</label>
-          <a-input v-if="key === 'keyword'" id="parts-keyword-filter" v-model="query.keyword" class="parts-filter-control app-filter-control" allow-clear :placeholder="t('parts.searchPlaceholder')" />
-          <a-input v-else-if="key === 'name'" id="parts-name-filter" v-model="query.name" class="parts-filter-control app-filter-control" allow-clear :placeholder="t('parts.inputPlaceholder.name')" />
+          <a-input v-if="key === 'keyword'" id="parts-keyword-filter" v-model="query.keyword" class="parts-filter-control app-filter-control" :max-length="200" allow-clear :placeholder="t('parts.searchPlaceholder')" />
+          <a-input v-else-if="key === 'name'" id="parts-name-filter" v-model="query.name" class="parts-filter-control app-filter-control" :max-length="200" allow-clear :placeholder="t('parts.inputPlaceholder.name')" />
           <a-select v-else-if="key === 'regulationCode'" id="parts-regulation-filter" v-model="query.regulationCode" class="parts-filter-control app-filter-control" :options="regulationOptions" allow-clear show-search :placeholder="t('parts.inputPlaceholder.regulationCode')" :aria-label="t('parts.regulationCode')" />
           <a-select v-else-if="key === 'regulationName'" id="parts-regulationName-filter" v-model="query.regulationName" class="parts-filter-control app-filter-control" :options="regulationNameOptions" allow-clear show-search :placeholder="t('parts.filterPlaceholder.regulationName')" :aria-label="t('parts.regulationName')" />
           <a-select v-else-if="key === 'status'" id="parts-status-filter" v-model="query.status" class="parts-filter-control app-filter-control" :options="statusOptions" allow-clear :placeholder="t('parts.filterPlaceholder.status')" :aria-label="t('parts.status')" />
-          <a-input v-else-if="key === 'certificateNo'" id="parts-certificateNo-filter" v-model="query.certificateNo" class="parts-filter-control app-filter-control" allow-clear :placeholder="t('parts.filterPlaceholder.certificateNo')" />
-          <a-input v-else-if="key === 'certificateVersion'" id="parts-certificateVersion-filter" v-model="query.certificateVersion" class="parts-filter-control app-filter-control" allow-clear :placeholder="t('parts.filterPlaceholder.certificateVersion')" />
+          <a-input v-else-if="key === 'certificateNo'" id="parts-certificateNo-filter" v-model="query.certificateNo" class="parts-filter-control app-filter-control" :max-length="200" allow-clear :placeholder="t('parts.filterPlaceholder.certificateNo')" />
+          <a-input v-else-if="key === 'certificateVersion'" id="parts-certificateVersion-filter" v-model="query.certificateVersion" class="parts-filter-control app-filter-control" :max-length="200" allow-clear :placeholder="t('parts.filterPlaceholder.certificateVersion')" />
           <a-range-picker v-else-if="key === 'issueDates'" v-model="query.issueDates" class="parts-filter-control app-filter-control" :aria-label="t('parts.issueDate')" :placeholder="[t('vehicles.startDate'), t('vehicles.endDate')]" />
-          <a-input v-else-if="key === 'model'" id="parts-model-filter" v-model="query.model" class="parts-filter-control app-filter-control" allow-clear :placeholder="t('parts.filterPlaceholder.model')" />
-          <a-input v-else-if="key === 'brand'" id="parts-brand-filter" v-model="query.brand" class="parts-filter-control app-filter-control" allow-clear :placeholder="t('parts.filterPlaceholder.brand')" />
+          <a-input v-else-if="key === 'model'" id="parts-model-filter" v-model="query.model" class="parts-filter-control app-filter-control" :max-length="200" allow-clear :placeholder="t('parts.filterPlaceholder.model')" />
+          <a-input v-else-if="key === 'brand'" id="parts-brand-filter" v-model="query.brand" class="parts-filter-control app-filter-control" :max-length="200" allow-clear :placeholder="t('parts.filterPlaceholder.brand')" />
+          <a-input v-else-if="key === 'manufacturer'" id="parts-manufacturer-filter" v-model="query.manufacturer" class="parts-filter-control app-filter-control" allow-clear :max-length="200" :placeholder="t('parts.filterPlaceholder.manufacturer')" />
           <a-select v-else-if="key === 'creator'" id="parts-creator-filter" v-model="query.creator" class="parts-filter-control app-filter-control" :options="creatorOptions.map(value => ({ value, label: value }))" allow-clear show-search :placeholder="t('parts.filterPlaceholder.creator')" :aria-label="t('parts.creator')" />
           <a-range-picker v-else-if="key === 'createdDates'" v-model="query.createdDates" class="parts-filter-control app-filter-control" :aria-label="t('parts.createdAt')" :placeholder="[t('vehicles.startDate'), t('vehicles.endDate')]" />
           <a-select v-else-if="key === 'updater'" id="parts-updater-filter" v-model="query.updater" class="parts-filter-control app-filter-control" :options="creatorOptions.map(value => ({ value, label: value }))" allow-clear show-search :placeholder="t('parts.filterPlaceholder.updater')" :aria-label="t('parts.updater')" />
@@ -688,13 +796,18 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
       <section class="region parts-list" role="region" :aria-label="t('parts.listTitle')">
         <div class="parts-list-actions"><a-space wrap>
             <a-button type="primary" @click="open()"><template #icon><IconPlus :size="16" /></template>{{ t('parts.create') }}</a-button><a-button class="app-btn-neutral" :disabled="transferBusy" @click="openImport"><template #icon><IconUpload :size="16" /></template>{{ t('parts.import') }}</a-button><a-button class="app-btn-neutral" @click="requestExport"><template #icon><IconDownload :size="16" /></template>{{ t('parts.export') }}</a-button></a-space>
-            <ColumnSettingsPopover v-model:visible="columnSettingsOpen" :items="columnSettingsItems" :default-items="defaultColumnItems" :title="t('parts.columnSettings')" :list-aria-label="t('parts.columnSettings')" :show-label="t('parts.show')" :restore-label="t('parts.restore')" @change="onColumnSettingsChanged">
-              <a-tooltip :content="t('parts.columnSettings')"><a-button class="app-btn-neutral parts-icon-button" :aria-label="t('parts.columnSettings')"><IconSettings :size="16" /></a-button></a-tooltip>
-            </ColumnSettingsPopover>
+            <!-- 右侧图标组（2026-12-25 用户裁决）：停用记录在前、列设置在后，组内 8px、组与左侧动作区 12px。 -->
+            <div class="parts-toolbar-icons">
+              <a-tooltip :content="t('parts.disableRecords')"><a-button class="app-btn-neutral parts-icon-button" :aria-label="t('parts.disableRecords')" @click="disableRecordsOpen = true"><IconHistory :size="16" /></a-button></a-tooltip>
+              <ColumnSettingsPopover v-model:visible="columnSettingsOpen" :items="columnSettingsItems" :default-items="defaultColumnItems" :title="t('parts.columnSettings')" :list-aria-label="t('parts.columnSettings')" :show-label="t('parts.show')" :restore-label="t('parts.restore')" @change="onColumnSettingsChanged">
+                <a-tooltip :content="t('parts.columnSettings')"><a-button class="app-btn-neutral parts-icon-button" :aria-label="t('parts.columnSettings')"><IconSettings :size="16" /></a-button></a-tooltip>
+              </ColumnSettingsPopover>
+            </div>
         </div>
         <a-table class="parts-table" @sorter-change="changeSort" :columns="columns" :data="pagedRows" row-key="id" :bordered="false" :stripe="false" :pagination="false" :scroll="{ x: horizontalWidth }">
           <template #status="{ record }"><AppStatusTag :role="statusTag(record.status)" :label="statusLabel(record.status)" /></template>
           <template #brand="{ record }">{{ brandText(record.brand) || '—' }}</template>
+          <template #disabledAt="{ record }">{{ record.disabledAt || '—' }}</template>
           <template #actions="{ record }">
             <!-- 状态-操作矩阵 + 操作列分流：前 2 个直显（按操作频率排序），其余进「···」（DESIGN.md · Row action overflow） -->
             <div class="parts-row-actions">
@@ -749,24 +862,24 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
           <BrandItemsEditor v-else-if="field === 'brand'" v-model="form.brand" :label="t('parts.brand')" @update:model-value="formRef?.clearValidate('brand')" />
           <a-date-picker v-else-if="field === 'issueDate'" v-model="form.issueDate" :placeholder="t('parts.inputPlaceholder.issueDate')" class="part-full-control" />
           <a-date-picker v-else-if="field === 'validUntil'" v-model="form.validUntil" :placeholder="t('parts.inputPlaceholder.validUntil')" class="part-full-control" />
-          <a-input v-else v-model="form[field]" :max-length="100" show-word-limit :placeholder="t(`parts.inputPlaceholder.${field}`)" />
+          <a-input v-else v-model="form[field]" :max-length="200" show-word-limit :placeholder="t(`parts.inputPlaceholder.${field}`)" />
         </a-form-item>
 
-        <!-- 零部件证书：纯附件上传（2026-11-23 用户裁决，去掉输入框；交互不变：png/pdf/word、1 个、≤20MB）。位于有效期至之后、版本说明之前。 -->
-        <a-form-item field="certificateFile">
+        <!-- 证书文档：纯附件上传，最多 5 份（2026-12-25 用户裁决）；png/pdf/word、单份 ≤20MB。位于有效期至之后、版本说明之前。 -->
+        <a-form-item field="certificateFiles">
           <template #label><span class="app-field-label">{{ t('parts.certificate') }}</span></template>
           <div class="part-upload">
-            <input ref="certificateInput" type="file" accept=".png,.pdf,.doc,.docx" hidden @change="selectAttachment($event)" />
-            <div v-if="!form.certificateFile" class="part-upload-row">
+            <input ref="certificateInput" type="file" accept=".png,.pdf,.doc,.docx" multiple hidden @change="selectAttachments($event)" />
+            <div v-if="form.certificateFiles.length < MAX_CERTIFICATE_FILES" class="part-upload-row">
               <a-button class="app-btn-neutral" @click="chooseAttachment()"><template #icon><IconUpload :size="16" /></template>{{ t('parts.uploadFile') }}</a-button>
               <span class="part-upload-hint">{{ t('parts.fileHint') }}</span>
             </div>
-            <!-- 已上传：文件类型图标 + 文件名 + × 移除（mini 文字按钮居右），与新增法规的法规文件行一致 -->
-            <div v-else class="part-file-list">
-              <div class="part-file-item">
-                <component :is="attachmentIcon(form.certificateFile.name)" :size="16" class="part-file-type" />
-                <span class="part-file-item-name">{{ form.certificateFile.name }}</span>
-                <a-button type="text" size="mini" class="part-file-remove" :aria-label="t('parts.removeFile')" :title="t('parts.removeFile')" @click="form.certificateFile = undefined"><template #icon><IconClose :size="14" /></template></a-button>
+            <!-- 已上传：文件类型图标 + 文件名 + × 移除，逐份展示，最多 5 份 -->
+            <div v-if="form.certificateFiles.length" class="part-file-list">
+              <div v-for="(file, index) in form.certificateFiles" :key="`${file.name}-${index}`" class="part-file-item">
+                <component :is="attachmentIcon(file.name)" :size="16" class="part-file-type" />
+                <span class="part-file-item-name">{{ file.name }}</span>
+                <a-button type="text" size="mini" class="part-file-remove" :aria-label="t('parts.removeFile')" :title="t('parts.removeFile')" @click="removeAttachment(index)"><template #icon><IconClose :size="14" /></template></a-button>
               </div>
             </div>
           </div>
@@ -820,6 +933,23 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
     <ConfirmDialog :visible="!!deleting" :title="t('parts.confirmDeleteNamed', { name: deleting?.name ?? '' })" :description="t('parts.deleteCaution')" @update:visible="deleting = undefined" @confirm="remove" />
     <!-- 撤回二次确认（同法规页：question 图标 + 点名记录，取消/X/Esc/遮罩不写状态） -->
     <ConfirmDialog :visible="Boolean(withdrawTarget)" icon="question" :title="t('parts.withdrawTitle', { name: withdrawTarget?.name ?? '' })" :description="t('parts.withdrawDescription')" :ok-text="t('parts.withdraw')" @update:visible="withdrawTarget = $event ? withdrawTarget : undefined" @confirm="confirmWithdraw" />
+    <!-- 停用 / 启用二次确认（2026-12-25 用户裁决，与撤回同弹窗形态） -->
+    <ConfirmDialog :visible="Boolean(disableTarget)" icon="question" :title="t('parts.disableTitle', { name: disableTarget?.name ?? '' })" :description="t('parts.disableDescription')" :ok-text="t('parts.disable')" @update:visible="disableTarget = $event ? disableTarget : undefined" @confirm="confirmDisable" />
+    <ConfirmDialog :visible="Boolean(enableTarget)" icon="question" :title="t('parts.enableTitle', { name: enableTarget?.name ?? '' })" :description="t('parts.enableDescription')" :ok-text="t('parts.enable')" @update:visible="enableTarget = $event ? enableTarget : undefined" @confirm="confirmEnable" />
+
+    <!-- 停用记录抽屉：全库历史停用记录，六列只读（编号/名称/操作人/停用时间/启用时间/当前状态）。
+         骨架（DESIGN.md · Drawer / Business-drawer surface）：Large 1000px、56px 白头、Fill-1 灰画布，
+         表格置于 16px 内边距 / 2px 圆角的白色内容卡；只读抽屉无操作 → 不渲染底栏（:footer="false"，
+         关闭靠右上角 × / Esc / 遮罩，DESIGN.md · Dismissal and motion）。 -->
+    <a-drawer :visible="disableRecordsOpen" :width="'min(1000px, 100vw)'" :title="t('parts.disableRecordsTitle')" class="parts-disable-records-drawer" :footer="false" :mask-closable="true" :esc-to-close="true" @cancel="disableRecordsOpen = false">
+      <div class="parts-disable-records-group">
+        <a-table class="parts-disable-records-table" :columns="disableRecordColumns" :data="disableRecords" row-key="id" :bordered="false" :stripe="false" :pagination="false" :scroll="{ x: 900 }">
+          <template #enabledAt="{ record }">{{ record.enabledAt || t('parts.notReenabled') }}</template>
+          <template #status="{ record }"><AppStatusTag :role="statusTag(record.status)" :label="statusLabel(record.status)" /></template>
+          <template #empty><a-empty :description="t('parts.disableRecordsEmpty')" /></template>
+        </a-table>
+      </div>
+    </a-drawer>
 
     <!-- 批量导入抽屉 -->
     <a-drawer class="app-import-drawer" :visible="importOpen" :width="'min(560px, 100vw)'" :title="t('batchImport.title')" :mask-closable="!transferBusy" :esc-to-close="!transferBusy" :closable="!transferBusy" @cancel="!transferBusy && (importOpen = false)">
@@ -902,6 +1032,9 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 .part-brand-preview-type { flex: none; color: var(--color-text-3); }
 .part-brand-preview-value { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .part-brand-preview-img { flex: none; overflow: hidden; border: 1px solid var(--app-control-border); border-radius: var(--mt-ds-control-radius); }
+/* 基本信息分块（2026-12-25 用户裁决）：基础信息 / 证书信息 / 其他信息，块间 1px 分隔线 */
+.part-detail-block + .part-detail-block { margin-top: var(--mt-ds-space-4); padding-top: var(--mt-ds-space-4); border-top: 1px solid var(--app-divider); }
+.part-detail-block-title { margin: 0 0 var(--mt-ds-space-3); color: var(--color-text-1); font-size: var(--mt-ds-font-body); font-weight: var(--mt-ds-weight-title); line-height: var(--mt-ds-line-body); }
 /* 基本信息：与证书详情一致的三列栅栏（16px gap），行内标签值 baseline 对齐 */
 .part-basic-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--mt-ds-space-4); margin: 0; text-align: left; }
 .part-basic-fields .app-detail-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--mt-ds-space-2); min-width: 0; }
@@ -942,6 +1075,7 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 .filters :deep(.parts-filter-control) { width: var(--mt-ds-filter-width); max-width: 100%; }
 .filters > :deep(.arco-btn) { flex: 0 0 auto; }
 .parts-icon-button { display: inline-grid; width: 32px; height: 32px; padding: 0; place-items: center; }
+.parts-toolbar-icons { display: flex; align-items: center; gap: var(--mt-ds-space-2); }
 .parts-list-actions { justify-content: space-between; display: flex; align-items: center; gap: var(--mt-ds-space-3); margin-bottom: var(--mt-ds-space-3); flex-wrap: wrap; }
 .parts-list :deep(.arco-table), .parts-list :deep(.arco-table-container) { border: 0; }
 .parts-list :deep(thead) { background: var(--app-table-header); }
@@ -956,6 +1090,9 @@ h3 { margin: 0 0 16px; font-size: 16px; }
 .parts-row-more { display: inline-grid; width: 24px; height: 24px; padding: 0; place-items: center; border: 0; border-radius: var(--mt-ds-control-radius); background: transparent; color: var(--color-text-3); cursor: pointer; }
 .parts-row-more:hover { background: var(--color-fill-1); color: var(--color-text-2); }
 .parts-row-more:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+/* 停用记录抽屉内容卡：灰画布由 global.css 的 .parts-disable-records-drawer 规则提供，
+   载体是 16px 内边距 / 2px 圆角的白色内容块（DESIGN.md · Business-drawer surface）。 */
+.parts-disable-records-group { min-width: 0; padding: 16px; border-radius: 2px; background: var(--app-surface); }
 @media (max-width: 760px) {
   .filters { align-items: stretch; }
   .parts-filter-field { grid-template-columns: minmax(0, 1fr); width: 100%; }

@@ -26,7 +26,11 @@ function value(field: string): unknown { return ({ ...email, ...sms } as Record<
 function error(field: string) {
   if (!checked.value || (isSms.value && !sms.enabled)) return '';
   const v = value(field);
-  if (required(field) && ((typeof v === 'string' && !v.trim()) || v === undefined)) return t('thirdParty.required');
+  if (required(field) && ((typeof v === 'string' && !v.trim()) || v === undefined)) {
+    return ['platform', 'auth'].includes(field)
+      ? t('common.requiredSelect', { field: t(`thirdParty.${field}`) })
+      : t('common.requiredInput', { field: t(`thirdParty.${field}`) });
+  }
   if (field === 'sender' && !emailPattern.test(email.sender)) return t('thirdParty.invalidEmail');
   if (field === 'port' && (!Number.isInteger(email.port) || Number(email.port) < 1 || Number(email.port) > 65535)) return t('thirdParty.invalidPort');
   if (field === 'limit' && (!Number.isInteger(sms.limit) || Number(sms.limit) < 1)) return t('thirdParty.invalidLimit');

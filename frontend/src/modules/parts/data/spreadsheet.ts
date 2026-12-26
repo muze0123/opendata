@@ -3,7 +3,7 @@ import { emptyPart, seedPart, type Part } from './parts';
 
 /** 导入导出列与抽屉字段保持一致（2026-11-23 重排）；商标结构化行与证书附件不随表格传输，需在导入后逐条补齐。 */
 export const PART_SHEET_FIELDS = [
-  'code', 'regulationCode', 'name', 'model', 'certificateNo', 'certificateVersion',
+  'code', 'regulationCode', 'name', 'manufacturer', 'model', 'certificateNo', 'certificateVersion',
   'issueDate', 'issuer', 'agency', 'validUntil', 'versionNote',
 ] as const;
 
@@ -37,7 +37,7 @@ export async function importParts(file: File, current: Part[], labels: string[][
     if (!found) throw new Error('invalid');
     return found;
   });
-  const required = ['code', 'name', 'regulationCode', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil', 'model'] as const;
+  const required = ['code', 'name', 'regulationCode', 'manufacturer', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil', 'model'] as const;
   const records: Part[] = [];
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
