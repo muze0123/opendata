@@ -399,8 +399,9 @@ async function downloadErrorData(task: ImportTaskRecord) {
    此处只保留自有元素样式。 */
 .tc-tabs { flex: none; }
 .tc-heading { display: flex; align-items: center; justify-content: space-between; width: 100%; }
-.tc-heading .tc-close { flex: none; width: var(--mt-ds-control-height); height: var(--mt-ds-control-height); padding: 0; border-radius: var(--mt-ds-control-radius); background: transparent; color: var(--mt-ds-text-secondary); font-size: var(--mt-ds-font-title); }
-.tc-heading .tc-close:hover { background: var(--color-fill-3); }
+.tc-heading .tc-close { flex: none; width: var(--mt-ds-close-size); height: var(--mt-ds-close-size); padding: 0; border-radius: 0; background: transparent; color: var(--mt-ds-text-secondary); font-size: var(--mt-ds-close-icon); }
+.tc-heading .tc-close:hover { background: var(--mt-ds-close-hover-bg); }
+.tc-heading .tc-close:active { background: var(--mt-ds-close-active-bg); }
 .tc-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 
 /* 筛选栅栏：16px 行列间距的换行容器，单元 hug content（DESIGN.md · Filter strip packing）；

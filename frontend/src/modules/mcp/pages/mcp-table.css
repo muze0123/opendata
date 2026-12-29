@@ -1,0 +1,30 @@
+/* DESIGN.md · Table / Enterprise list presentation：
+   白色表面、无外边框、无斑马纹、行间细分隔线；表头 44px / 数据行 52px，
+   th/td 自身承担 12px 单元格内边距，内层 .arco-table-cell 归零避免 28px 叠加。 */
+.mcp-table :deep(.arco-table-container) { background: var(--app-surface); }
+.mcp-table :deep(.arco-table-border .arco-table-container) { border: 0; }
+.mcp-table :deep(.arco-table-th) {
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--app-divider);
+  color: var(--color-text-1);
+  background: var(--app-table-header);
+  font-size: var(--mt-ds-font-body);
+  font-weight: var(--mt-ds-weight-body);
+  line-height: var(--mt-ds-line-body);
+  text-align: left;
+  white-space: nowrap;
+}
+.mcp-table :deep(.arco-table-td) {
+  height: 52px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--app-divider);
+  background: var(--app-surface);
+  font-size: var(--mt-ds-font-body);
+  font-weight: var(--mt-ds-weight-body);
+  line-height: var(--mt-ds-line-body);
+  text-align: left;
+}
+.mcp-table :deep(.arco-table-cell) { padding: 0; }
+.mcp-table :deep(.arco-table-th-title) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-table :deep(.arco-table-tr:hover .arco-table-td) { background: var(--color-fill-1); }

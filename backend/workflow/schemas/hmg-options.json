@@ -226,18 +226,1003 @@
       "value": "newZealand",
       "label": "新西兰",
       "labelEn": "New Zealand"
+    },
+    {
+      "value": "AF",
+      "label": "阿富汗",
+      "labelEn": "Afghanistan"
+    },
+    {
+      "value": "AM",
+      "label": "亚美尼亚",
+      "labelEn": "Armenia"
+    },
+    {
+      "value": "AZ",
+      "label": "阿塞拜疆",
+      "labelEn": "Azerbaijan"
+    },
+    {
+      "value": "BH",
+      "label": "巴林",
+      "labelEn": "Bahrain"
+    },
+    {
+      "value": "BD",
+      "label": "孟加拉国",
+      "labelEn": "Bangladesh"
+    },
+    {
+      "value": "BT",
+      "label": "不丹",
+      "labelEn": "Bhutan"
+    },
+    {
+      "value": "BN",
+      "label": "文莱",
+      "labelEn": "Brunei"
+    },
+    {
+      "value": "KH",
+      "label": "柬埔寨",
+      "labelEn": "Cambodia"
+    },
+    {
+      "value": "CN",
+      "label": "中国",
+      "labelEn": "China"
+    },
+    {
+      "value": "CY",
+      "label": "塞浦路斯",
+      "labelEn": "Cyprus"
+    },
+    {
+      "value": "GE",
+      "label": "格鲁吉亚",
+      "labelEn": "Georgia"
+    },
+    {
+      "value": "IN",
+      "label": "印度",
+      "labelEn": "India"
+    },
+    {
+      "value": "ID",
+      "label": "印度尼西亚",
+      "labelEn": "Indonesia"
+    },
+    {
+      "value": "IR",
+      "label": "伊朗",
+      "labelEn": "Iran"
+    },
+    {
+      "value": "IQ",
+      "label": "伊拉克",
+      "labelEn": "Iraq"
+    },
+    {
+      "value": "IL",
+      "label": "以色列",
+      "labelEn": "Israel"
+    },
+    {
+      "value": "JP",
+      "label": "日本",
+      "labelEn": "Japan"
+    },
+    {
+      "value": "JO",
+      "label": "约旦",
+      "labelEn": "Jordan"
+    },
+    {
+      "value": "KZ",
+      "label": "哈萨克斯坦",
+      "labelEn": "Kazakhstan"
+    },
+    {
+      "value": "KW",
+      "label": "科威特",
+      "labelEn": "Kuwait"
+    },
+    {
+      "value": "KG",
+      "label": "吉尔吉斯斯坦",
+      "labelEn": "Kyrgyzstan"
+    },
+    {
+      "value": "LA",
+      "label": "老挝",
+      "labelEn": "Laos"
+    },
+    {
+      "value": "LB",
+      "label": "黎巴嫩",
+      "labelEn": "Lebanon"
+    },
+    {
+      "value": "MY",
+      "label": "马来西亚",
+      "labelEn": "Malaysia"
+    },
+    {
+      "value": "MV",
+      "label": "马尔代夫",
+      "labelEn": "Maldives"
+    },
+    {
+      "value": "MN",
+      "label": "蒙古",
+      "labelEn": "Mongolia"
+    },
+    {
+      "value": "MM",
+      "label": "缅甸",
+      "labelEn": "Myanmar (Burma)"
+    },
+    {
+      "value": "NP",
+      "label": "尼泊尔",
+      "labelEn": "Nepal"
+    },
+    {
+      "value": "KP",
+      "label": "朝鲜",
+      "labelEn": "North Korea"
+    },
+    {
+      "value": "OM",
+      "label": "阿曼",
+      "labelEn": "Oman"
+    },
+    {
+      "value": "PK",
+      "label": "巴基斯坦",
+      "labelEn": "Pakistan"
+    },
+    {
+      "value": "PS",
+      "label": "巴勒斯坦领土",
+      "labelEn": "Palestinian Territories"
+    },
+    {
+      "value": "PH",
+      "label": "菲律宾",
+      "labelEn": "Philippines"
+    },
+    {
+      "value": "QA",
+      "label": "卡塔尔",
+      "labelEn": "Qatar"
+    },
+    {
+      "value": "SA",
+      "label": "沙特阿拉伯",
+      "labelEn": "Saudi Arabia"
+    },
+    {
+      "value": "SG",
+      "label": "新加坡",
+      "labelEn": "Singapore"
+    },
+    {
+      "value": "KR",
+      "label": "韩国",
+      "labelEn": "South Korea"
+    },
+    {
+      "value": "LK",
+      "label": "斯里兰卡",
+      "labelEn": "Sri Lanka"
+    },
+    {
+      "value": "SY",
+      "label": "叙利亚",
+      "labelEn": "Syria"
+    },
+    {
+      "value": "TW",
+      "label": "台湾",
+      "labelEn": "Taiwan"
+    },
+    {
+      "value": "TJ",
+      "label": "塔吉克斯坦",
+      "labelEn": "Tajikistan"
+    },
+    {
+      "value": "TH",
+      "label": "泰国",
+      "labelEn": "Thailand"
+    },
+    {
+      "value": "TL",
+      "label": "东帝汶",
+      "labelEn": "Timor-Leste"
+    },
+    {
+      "value": "TR",
+      "label": "土耳其",
+      "labelEn": "Türkiye"
+    },
+    {
+      "value": "TM",
+      "label": "土库曼斯坦",
+      "labelEn": "Turkmenistan"
+    },
+    {
+      "value": "AE",
+      "label": "阿拉伯联合酋长国",
+      "labelEn": "United Arab Emirates"
+    },
+    {
+      "value": "UZ",
+      "label": "乌兹别克斯坦",
+      "labelEn": "Uzbekistan"
+    },
+    {
+      "value": "VN",
+      "label": "越南",
+      "labelEn": "Vietnam"
+    },
+    {
+      "value": "YE",
+      "label": "也门",
+      "labelEn": "Yemen"
+    },
+    {
+      "value": "AL",
+      "label": "阿尔巴尼亚",
+      "labelEn": "Albania"
+    },
+    {
+      "value": "AD",
+      "label": "安道尔",
+      "labelEn": "Andorra"
+    },
+    {
+      "value": "AT",
+      "label": "奥地利",
+      "labelEn": "Austria"
+    },
+    {
+      "value": "BY",
+      "label": "白俄罗斯",
+      "labelEn": "Belarus"
+    },
+    {
+      "value": "BE",
+      "label": "比利时",
+      "labelEn": "Belgium"
+    },
+    {
+      "value": "BA",
+      "label": "波斯尼亚和黑塞哥维那",
+      "labelEn": "Bosnia & Herzegovina"
+    },
+    {
+      "value": "BG",
+      "label": "保加利亚",
+      "labelEn": "Bulgaria"
+    },
+    {
+      "value": "HR",
+      "label": "克罗地亚",
+      "labelEn": "Croatia"
+    },
+    {
+      "value": "CZ",
+      "label": "捷克",
+      "labelEn": "Czechia"
+    },
+    {
+      "value": "DK",
+      "label": "丹麦",
+      "labelEn": "Denmark"
+    },
+    {
+      "value": "EE",
+      "label": "爱沙尼亚",
+      "labelEn": "Estonia"
+    },
+    {
+      "value": "FI",
+      "label": "芬兰",
+      "labelEn": "Finland"
+    },
+    {
+      "value": "FR",
+      "label": "法国",
+      "labelEn": "France"
+    },
+    {
+      "value": "DE",
+      "label": "德国",
+      "labelEn": "Germany"
+    },
+    {
+      "value": "GR",
+      "label": "希腊",
+      "labelEn": "Greece"
+    },
+    {
+      "value": "HU",
+      "label": "匈牙利",
+      "labelEn": "Hungary"
+    },
+    {
+      "value": "IS",
+      "label": "冰岛",
+      "labelEn": "Iceland"
+    },
+    {
+      "value": "IE",
+      "label": "爱尔兰",
+      "labelEn": "Ireland"
+    },
+    {
+      "value": "IT",
+      "label": "意大利",
+      "labelEn": "Italy"
+    },
+    {
+      "value": "LV",
+      "label": "拉脱维亚",
+      "labelEn": "Latvia"
+    },
+    {
+      "value": "LI",
+      "label": "列支敦士登",
+      "labelEn": "Liechtenstein"
+    },
+    {
+      "value": "LT",
+      "label": "立陶宛",
+      "labelEn": "Lithuania"
+    },
+    {
+      "value": "LU",
+      "label": "卢森堡",
+      "labelEn": "Luxembourg"
+    },
+    {
+      "value": "MT",
+      "label": "马耳他",
+      "labelEn": "Malta"
+    },
+    {
+      "value": "MD",
+      "label": "摩尔多瓦",
+      "labelEn": "Moldova"
+    },
+    {
+      "value": "MC",
+      "label": "摩纳哥",
+      "labelEn": "Monaco"
+    },
+    {
+      "value": "ME",
+      "label": "黑山",
+      "labelEn": "Montenegro"
+    },
+    {
+      "value": "NL",
+      "label": "荷兰",
+      "labelEn": "Netherlands"
+    },
+    {
+      "value": "MK",
+      "label": "北马其顿",
+      "labelEn": "North Macedonia"
+    },
+    {
+      "value": "NO",
+      "label": "挪威",
+      "labelEn": "Norway"
+    },
+    {
+      "value": "PL",
+      "label": "波兰",
+      "labelEn": "Poland"
+    },
+    {
+      "value": "PT",
+      "label": "葡萄牙",
+      "labelEn": "Portugal"
+    },
+    {
+      "value": "RO",
+      "label": "罗马尼亚",
+      "labelEn": "Romania"
+    },
+    {
+      "value": "RU",
+      "label": "俄罗斯",
+      "labelEn": "Russia"
+    },
+    {
+      "value": "SM",
+      "label": "圣马力诺",
+      "labelEn": "San Marino"
+    },
+    {
+      "value": "RS",
+      "label": "塞尔维亚",
+      "labelEn": "Serbia"
+    },
+    {
+      "value": "SK",
+      "label": "斯洛伐克",
+      "labelEn": "Slovakia"
+    },
+    {
+      "value": "SI",
+      "label": "斯洛文尼亚",
+      "labelEn": "Slovenia"
+    },
+    {
+      "value": "ES",
+      "label": "西班牙",
+      "labelEn": "Spain"
+    },
+    {
+      "value": "SE",
+      "label": "瑞典",
+      "labelEn": "Sweden"
+    },
+    {
+      "value": "CH",
+      "label": "瑞士",
+      "labelEn": "Switzerland"
+    },
+    {
+      "value": "UA",
+      "label": "乌克兰",
+      "labelEn": "Ukraine"
+    },
+    {
+      "value": "GB",
+      "label": "英国",
+      "labelEn": "United Kingdom"
+    },
+    {
+      "value": "VA",
+      "label": "梵蒂冈",
+      "labelEn": "Vatican City"
+    },
+    {
+      "value": "AG",
+      "label": "安提瓜和巴布达",
+      "labelEn": "Antigua & Barbuda"
+    },
+    {
+      "value": "BS",
+      "label": "巴哈马",
+      "labelEn": "Bahamas"
+    },
+    {
+      "value": "BB",
+      "label": "巴巴多斯",
+      "labelEn": "Barbados"
+    },
+    {
+      "value": "BZ",
+      "label": "伯利兹",
+      "labelEn": "Belize"
+    },
+    {
+      "value": "CA",
+      "label": "加拿大",
+      "labelEn": "Canada"
+    },
+    {
+      "value": "CR",
+      "label": "哥斯达黎加",
+      "labelEn": "Costa Rica"
+    },
+    {
+      "value": "CU",
+      "label": "古巴",
+      "labelEn": "Cuba"
+    },
+    {
+      "value": "DM",
+      "label": "多米尼克",
+      "labelEn": "Dominica"
+    },
+    {
+      "value": "DO",
+      "label": "多米尼加共和国",
+      "labelEn": "Dominican Republic"
+    },
+    {
+      "value": "SV",
+      "label": "萨尔瓦多",
+      "labelEn": "El Salvador"
+    },
+    {
+      "value": "GD",
+      "label": "格林纳达",
+      "labelEn": "Grenada"
+    },
+    {
+      "value": "GT",
+      "label": "危地马拉",
+      "labelEn": "Guatemala"
+    },
+    {
+      "value": "HT",
+      "label": "海地",
+      "labelEn": "Haiti"
+    },
+    {
+      "value": "HN",
+      "label": "洪都拉斯",
+      "labelEn": "Honduras"
+    },
+    {
+      "value": "JM",
+      "label": "牙买加",
+      "labelEn": "Jamaica"
+    },
+    {
+      "value": "MX",
+      "label": "墨西哥",
+      "labelEn": "Mexico"
+    },
+    {
+      "value": "NI",
+      "label": "尼加拉瓜",
+      "labelEn": "Nicaragua"
+    },
+    {
+      "value": "PA",
+      "label": "巴拿马",
+      "labelEn": "Panama"
+    },
+    {
+      "value": "KN",
+      "label": "圣基茨和尼维斯",
+      "labelEn": "St. Kitts & Nevis"
+    },
+    {
+      "value": "LC",
+      "label": "圣卢西亚",
+      "labelEn": "St. Lucia"
+    },
+    {
+      "value": "VC",
+      "label": "圣文森特和格林纳丁斯",
+      "labelEn": "St. Vincent & Grenadines"
+    },
+    {
+      "value": "TT",
+      "label": "特立尼达和多巴哥",
+      "labelEn": "Trinidad & Tobago"
+    },
+    {
+      "value": "US",
+      "label": "美国",
+      "labelEn": "United States"
+    },
+    {
+      "value": "AR",
+      "label": "阿根廷",
+      "labelEn": "Argentina"
+    },
+    {
+      "value": "BO",
+      "label": "玻利维亚",
+      "labelEn": "Bolivia"
+    },
+    {
+      "value": "BR",
+      "label": "巴西",
+      "labelEn": "Brazil"
+    },
+    {
+      "value": "CL",
+      "label": "智利",
+      "labelEn": "Chile"
+    },
+    {
+      "value": "CO",
+      "label": "哥伦比亚",
+      "labelEn": "Colombia"
+    },
+    {
+      "value": "EC",
+      "label": "厄瓜多尔",
+      "labelEn": "Ecuador"
+    },
+    {
+      "value": "GY",
+      "label": "圭亚那",
+      "labelEn": "Guyana"
+    },
+    {
+      "value": "PY",
+      "label": "巴拉圭",
+      "labelEn": "Paraguay"
+    },
+    {
+      "value": "PE",
+      "label": "秘鲁",
+      "labelEn": "Peru"
+    },
+    {
+      "value": "SR",
+      "label": "苏里南",
+      "labelEn": "Suriname"
+    },
+    {
+      "value": "UY",
+      "label": "乌拉圭",
+      "labelEn": "Uruguay"
+    },
+    {
+      "value": "VE",
+      "label": "委内瑞拉",
+      "labelEn": "Venezuela"
+    },
+    {
+      "value": "DZ",
+      "label": "阿尔及利亚",
+      "labelEn": "Algeria"
+    },
+    {
+      "value": "AO",
+      "label": "安哥拉",
+      "labelEn": "Angola"
+    },
+    {
+      "value": "BJ",
+      "label": "贝宁",
+      "labelEn": "Benin"
+    },
+    {
+      "value": "BW",
+      "label": "博茨瓦纳",
+      "labelEn": "Botswana"
+    },
+    {
+      "value": "BF",
+      "label": "布基纳法索",
+      "labelEn": "Burkina Faso"
+    },
+    {
+      "value": "BI",
+      "label": "布隆迪",
+      "labelEn": "Burundi"
+    },
+    {
+      "value": "CV",
+      "label": "佛得角",
+      "labelEn": "Cape Verde"
+    },
+    {
+      "value": "CM",
+      "label": "喀麦隆",
+      "labelEn": "Cameroon"
+    },
+    {
+      "value": "CF",
+      "label": "中非共和国",
+      "labelEn": "Central African Republic"
+    },
+    {
+      "value": "TD",
+      "label": "乍得",
+      "labelEn": "Chad"
+    },
+    {
+      "value": "KM",
+      "label": "科摩罗",
+      "labelEn": "Comoros"
+    },
+    {
+      "value": "CG",
+      "label": "刚果（布）",
+      "labelEn": "Congo - Brazzaville"
+    },
+    {
+      "value": "CD",
+      "label": "刚果（金）",
+      "labelEn": "Congo - Kinshasa"
+    },
+    {
+      "value": "CI",
+      "label": "科特迪瓦",
+      "labelEn": "Côte d’Ivoire"
+    },
+    {
+      "value": "DJ",
+      "label": "吉布提",
+      "labelEn": "Djibouti"
+    },
+    {
+      "value": "EG",
+      "label": "埃及",
+      "labelEn": "Egypt"
+    },
+    {
+      "value": "GQ",
+      "label": "赤道几内亚",
+      "labelEn": "Equatorial Guinea"
+    },
+    {
+      "value": "ER",
+      "label": "厄立特里亚",
+      "labelEn": "Eritrea"
+    },
+    {
+      "value": "SZ",
+      "label": "斯威士兰",
+      "labelEn": "Eswatini"
+    },
+    {
+      "value": "ET",
+      "label": "埃塞俄比亚",
+      "labelEn": "Ethiopia"
+    },
+    {
+      "value": "GA",
+      "label": "加蓬",
+      "labelEn": "Gabon"
+    },
+    {
+      "value": "GM",
+      "label": "冈比亚",
+      "labelEn": "Gambia"
+    },
+    {
+      "value": "GH",
+      "label": "加纳",
+      "labelEn": "Ghana"
+    },
+    {
+      "value": "GN",
+      "label": "几内亚",
+      "labelEn": "Guinea"
+    },
+    {
+      "value": "GW",
+      "label": "几内亚比绍",
+      "labelEn": "Guinea-Bissau"
+    },
+    {
+      "value": "KE",
+      "label": "肯尼亚",
+      "labelEn": "Kenya"
+    },
+    {
+      "value": "LS",
+      "label": "莱索托",
+      "labelEn": "Lesotho"
+    },
+    {
+      "value": "LR",
+      "label": "利比里亚",
+      "labelEn": "Liberia"
+    },
+    {
+      "value": "LY",
+      "label": "利比亚",
+      "labelEn": "Libya"
+    },
+    {
+      "value": "MG",
+      "label": "马达加斯加",
+      "labelEn": "Madagascar"
+    },
+    {
+      "value": "MW",
+      "label": "马拉维",
+      "labelEn": "Malawi"
+    },
+    {
+      "value": "ML",
+      "label": "马里",
+      "labelEn": "Mali"
+    },
+    {
+      "value": "MR",
+      "label": "毛里塔尼亚",
+      "labelEn": "Mauritania"
+    },
+    {
+      "value": "MU",
+      "label": "毛里求斯",
+      "labelEn": "Mauritius"
+    },
+    {
+      "value": "MA",
+      "label": "摩洛哥",
+      "labelEn": "Morocco"
+    },
+    {
+      "value": "MZ",
+      "label": "莫桑比克",
+      "labelEn": "Mozambique"
+    },
+    {
+      "value": "NA",
+      "label": "纳米比亚",
+      "labelEn": "Namibia"
+    },
+    {
+      "value": "NE",
+      "label": "尼日尔",
+      "labelEn": "Niger"
+    },
+    {
+      "value": "NG",
+      "label": "尼日利亚",
+      "labelEn": "Nigeria"
+    },
+    {
+      "value": "RW",
+      "label": "卢旺达",
+      "labelEn": "Rwanda"
+    },
+    {
+      "value": "ST",
+      "label": "圣多美和普林西比",
+      "labelEn": "São Tomé & Príncipe"
+    },
+    {
+      "value": "SN",
+      "label": "塞内加尔",
+      "labelEn": "Senegal"
+    },
+    {
+      "value": "SC",
+      "label": "塞舌尔",
+      "labelEn": "Seychelles"
+    },
+    {
+      "value": "SL",
+      "label": "塞拉利昂",
+      "labelEn": "Sierra Leone"
+    },
+    {
+      "value": "SO",
+      "label": "索马里",
+      "labelEn": "Somalia"
+    },
+    {
+      "value": "ZA",
+      "label": "南非",
+      "labelEn": "South Africa"
+    },
+    {
+      "value": "SS",
+      "label": "南苏丹",
+      "labelEn": "South Sudan"
+    },
+    {
+      "value": "SD",
+      "label": "苏丹",
+      "labelEn": "Sudan"
+    },
+    {
+      "value": "TZ",
+      "label": "坦桑尼亚",
+      "labelEn": "Tanzania"
+    },
+    {
+      "value": "TG",
+      "label": "多哥",
+      "labelEn": "Togo"
+    },
+    {
+      "value": "TN",
+      "label": "突尼斯",
+      "labelEn": "Tunisia"
+    },
+    {
+      "value": "UG",
+      "label": "乌干达",
+      "labelEn": "Uganda"
+    },
+    {
+      "value": "ZM",
+      "label": "赞比亚",
+      "labelEn": "Zambia"
+    },
+    {
+      "value": "ZW",
+      "label": "津巴布韦",
+      "labelEn": "Zimbabwe"
+    },
+    {
+      "value": "AU",
+      "label": "澳大利亚",
+      "labelEn": "Australia"
+    },
+    {
+      "value": "FJ",
+      "label": "斐济",
+      "labelEn": "Fiji"
+    },
+    {
+      "value": "KI",
+      "label": "基里巴斯",
+      "labelEn": "Kiribati"
+    },
+    {
+      "value": "MH",
+      "label": "马绍尔群岛",
+      "labelEn": "Marshall Islands"
+    },
+    {
+      "value": "FM",
+      "label": "密克罗尼西亚",
+      "labelEn": "Micronesia"
+    },
+    {
+      "value": "NR",
+      "label": "瑙鲁",
+      "labelEn": "Nauru"
+    },
+    {
+      "value": "NZ",
+      "label": "新西兰",
+      "labelEn": "New Zealand"
+    },
+    {
+      "value": "PW",
+      "label": "帕劳",
+      "labelEn": "Palau"
+    },
+    {
+      "value": "PG",
+      "label": "巴布亚新几内亚",
+      "labelEn": "Papua New Guinea"
+    },
+    {
+      "value": "WS",
+      "label": "萨摩亚",
+      "labelEn": "Samoa"
+    },
+    {
+      "value": "SB",
+      "label": "所罗门群岛",
+      "labelEn": "Solomon Islands"
+    },
+    {
+      "value": "TO",
+      "label": "汤加",
+      "labelEn": "Tonga"
+    },
+    {
+      "value": "TV",
+      "label": "图瓦卢",
+      "labelEn": "Tuvalu"
+    },
+    {
+      "value": "VU",
+      "label": "瓦努阿图",
+      "labelEn": "Vanuatu"
     }
   ],
   "vehicleTypes": [
     {
-      "value": "car",
-      "label": "乘用车",
-      "labelEn": "Passenger vehicle"
+      "value": "m1n1",
+      "label": "M1/N1",
+      "labelEn": "M1/N1"
     },
     {
-      "value": "truck",
-      "label": "商用车",
-      "labelEn": "Commercial vehicle"
+      "value": "n2n3",
+      "label": "N2/N3",
+      "labelEn": "N2/N3"
+    },
+    {
+      "value": "m2m3",
+      "label": "M2/M3",
+      "labelEn": "M2/M3"
     }
   ]
 }

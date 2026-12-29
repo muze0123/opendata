@@ -62,7 +62,7 @@ export function compileDefinition(definition) {
       } else {
         const native = add(node.id, 1, node.name || node.kind);
         native.permissionFlag = permissions(node.assignment);
-        native.nodeRatio = node.kind === 'review' && node.approval === 'all' ? '100' : '0';
+        native.nodeRatio = ['execute', 'review'].includes(node.kind) && node.approval === 'all' ? '100' : '0';
         native.ext = JSON.stringify({ kind: node.kind, assignmentMode: node.assignment.mode });
         link(native, entry);
         entry = native.nodeCode;
@@ -109,6 +109,7 @@ export async function synchronizeInstance(before, after, action, taskId, actor =
     if (process.env.WORKFLOW_LEGACY_ENGINE === '1') return;
     throw new DomainError('engineUnavailable', 503);
   }
+  if (before?.engineInstanceId && action === 'transfer') throw new DomainError('transferUnavailable',503);
   const key = `${after.id}:${after.revision ?? 0}`;
   if (!before) {
     await publishDefinition(after.definition);

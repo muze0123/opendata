@@ -1707,6 +1707,8 @@ The ratios below describe selected Figma light-mode pairings. Passing ratios do 
 
 **Pointer targets [Project].** Keep the Figma visual size (for example, a 20px small Tag), but verify a 24×24 CSS px interactive target or an applicable spacing/equivalent-target exception for close icons, pagination arrows, compact row actions, and other pointer controls. The hit area is not necessarily the artwork size. Confirm that enlargement does not overlap adjacent controls or obstruct keyboard focus.
 
+**Overlay close button [Project, 2026-12-25 user decision].** Every Dialog and Drawer close `X` uses a **32×32 CSS px** hit area with a **16px** icon (`--mt-ds-close-size` / `--mt-ds-close-icon`), replacing Arco's 12px icon and 20×20 circular `IconHover` background. Hover and active paint a **square (0px border-radius)** fill — `--mt-ds-close-hover-bg` on hover/focus-visible and `--mt-ds-close-active-bg` on press — applied consistently to Arco Drawer/Modal close buttons and the custom close buttons in ConfirmDialog and TaskCenterDrawer. Modal titles keep a 60px right padding so the enlarged button never overlaps the title.
+
 | State | Visible treatment | Recovery / acceptance |
 |---|---|---|
 | Initial | Title, scope, defaults, permission coherent | Direct load and reload restore a valid state |

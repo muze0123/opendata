@@ -6,6 +6,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { Message, type FileItem } from '@arco-design/web-vue';
 import { useI18n } from 'vue-i18n';
+import { WorkflowError } from '../../workflow/api';
 import { APP_CODES, createTaskFromDrawer, currentTaskUser, taskRecords, type TaskAppCode, type TaskPriority, type TaskRecord } from '../data/tasks';
 import { useTaskLabels } from '../labels';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
@@ -20,7 +21,7 @@ function truncateByCodePoints(value: string, max: number) {
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ created: [] }>();
 const props = withDefaults(defineProps<{ copySource?: TaskRecord | null }>(), { copySource: null });
-const { t } = useI18n({ useScope: 'global' });
+const { t, te } = useI18n({ useScope: 'global' });
 const { appLabel } = useTaskLabels();
 
 const targetAppOptions = computed(() => APP_CODES.map((code) => ({ value: code, label: appLabel(code) })));
@@ -146,8 +147,9 @@ async function confirmCreate() {
     Message.success(t('taskCreate.success', { user: currentTaskUser }));
     emit('created');
     visible.value = false;
-  } catch {
-    Message.error(t('taskCreateResolve'));
+  } catch (error) {
+    const key = error instanceof WorkflowError ? `workflow.errors.${error.code}` : '';
+    Message.error(key && te(key) ? t(key) : t('taskCreateResolve'));
   } finally {
     saving.value = false;
   }

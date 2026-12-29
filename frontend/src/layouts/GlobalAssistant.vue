@@ -4,9 +4,8 @@ import { useI18n } from 'vue-i18n';
 import { IconClose, IconSend, IconUser } from '@arco-design/web-vue/es/icon';
 import assistantAvatar from '../assets/ai-assistant-avatar.svg';
 
-/** 平台级 AI 助手形态沿用天枢：可拖动的头像入口和跟随定位的对话面板。
- *  本轮按用户裁决改为纯头像入口、420×560 面板与 OpenData 本地化示例问答；
- *  未接入在线模型，回复仍是本地模拟（与天枢一致）。 */
+import { AiApiError, chatWithModel } from '../modules/ai-model/api';
+
 interface ChatMessage {
   id: number;
   role: 'assistant' | 'user';
@@ -22,10 +21,10 @@ const launcherRef = ref<HTMLButtonElement | null>(null);
 const messageListRef = ref<HTMLElement | null>(null);
 const messages = ref<ChatMessage[]>([
   { id: 1, role: 'assistant', key: 'assistant.welcome' },
-  { id: 2, role: 'user', key: 'assistant.question' },
-  { id: 3, role: 'assistant', key: 'assistant.tasks' },
 ]);
-let nextId = 4;
+let nextId = 2;
+const sending = ref(false);
+const history: { role: 'user' | 'assistant'; content: string }[] = [];
 
 const POSITION_KEY = 'opendata-assistant-position-v1';
 const viewport = ref({ width: window.innerWidth, height: window.innerHeight });
@@ -130,15 +129,6 @@ function moveWithKeyboard(event: KeyboardEvent) {
 }
 
 
-/** 模拟回复：按问题里的业务关键词给出对应的功能指引，其余落到演示态提示。 */
-function answerKeyFor(question: string): string {
-  if (/任务|待办|审批|task|todo|approval/i.test(question)) return 'assistant.tasks';
-  if (/证书|合规|certificate|compliance/i.test(question)) return 'assistant.certificates';
-  if (/消息|通知|铃铛|message|notice/i.test(question)) return 'assistant.messages';
-  if (/数据|目录|材料|规则|data|catalog|rule/i.test(question)) return 'assistant.data';
-  return 'assistant.unavailable';
-}
-
 function scrollToLatest() {
   nextTick(() => {
     if (messageListRef.value) messageListRef.value.scrollTop = messageListRef.value.scrollHeight;
@@ -156,13 +146,28 @@ function closeAssistant(restoreFocus = true) {
   if (restoreFocus) nextTick(() => launcherRef.value?.focus());
 }
 
-function sendMessage() {
+async function sendMessage() {
   const question = draft.value.trim();
-  if (!question) return;
+  if (!question || sending.value) return;
+  sending.value = true;
   messages.value.push({ id: nextId++, role: 'user', text: question });
-  messages.value.push({ id: nextId++, role: 'assistant', key: answerKeyFor(question) });
   draft.value = '';
   scrollToLatest();
+  const userMessage = { role: 'user' as const, content: question };
+  try {
+    const { reply } = await chatWithModel([...history.slice(-18), userMessage]);
+    history.push(userMessage, { role: 'assistant', content: reply.slice(0, 16000) });
+    if (history.length > 18) history.splice(0, history.length - 18);
+    messages.value.push({ id: nextId++, role: 'assistant', text: reply });
+  } catch (cause) {
+    if (!draft.value) draft.value = question;
+    const key = cause instanceof AiApiError && cause.code === 'AI_NOT_ENABLED'
+      ? 'aiModel.errors.AI_NOT_ENABLED' : 'aiModel.chatFailed';
+    messages.value.push({ id: nextId++, role: 'assistant', key });
+  } finally {
+    sending.value = false;
+    scrollToLatest();
+  }
 }
 
 function onOutsideClick(event: PointerEvent) {
@@ -210,7 +215,7 @@ onBeforeUnmount(() => {
       </div>
       <form class="assistant-compose" @submit.prevent="sendMessage">
         <a-input v-model="draft" :placeholder="t('assistant.placeholder')" :aria-label="t('assistant.placeholder')" :max-length="500" />
-        <button class="assistant-send" type="submit" :disabled="!draft.trim()" :aria-label="t('assistant.send')" :title="t('assistant.send')"><IconSend :size="19" /></button>
+        <button class="assistant-send" type="submit" :disabled="sending || !draft.trim()" :aria-busy="sending" :aria-label="t('assistant.send')" :title="t('assistant.send')"><IconSend :size="19" /></button>
       </form>
     </section>
     <button ref="launcherRef" class="assistant-launcher" :class="{ 'assistant-launcher--dragging': dragging }" :style="launcherStyle" type="button" :aria-label="t('assistant.open')" :title="`${t('assistant.open')} · ${t('assistant.moveHint')}`" :aria-description="t('assistant.moveHint')" aria-haspopup="dialog" :aria-expanded="visible" aria-controls="assistant-panel" @pointerdown="startDrag" @pointermove="moveDrag" @pointerup="endDrag" @pointercancel="endDrag" @lostpointercapture="endDrag" @keydown="moveWithKeyboard" @click="activateLauncher" @dragstart.prevent>

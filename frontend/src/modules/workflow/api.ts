@@ -7,33 +7,19 @@ export class WorkflowError extends Error {
   }
 }
 
-let staticFallbackNotified = false;
-function viaStatic<T>(path: string, method: string, body?: unknown): Promise<T> {
-  if (!staticFallbackNotified) {
-    staticFallbackNotified = true;
-    console.warn(
-      "[workflow] 流程服务不可用，已切换到本地演示数据（localStorage）。",
-    );
+type WorkflowSource = "remote" | "static";
+const SOURCE_KEY = "opendata-workflow-source";
+let sourceCheck: Promise<WorkflowSource> | undefined;
+
+async function viaStatic<T>(path: string, method: string, body?: unknown): Promise<T> {
+  try {
+    return await staticApi<T>(path, method, body);
+  } catch (error) {
+    throw new WorkflowError((error as { code?: string })?.code ?? "server");
   }
-  return staticApi<T>(path, method, body).catch((e) => {
-    const code = (e as { code?: string })?.code ?? "server";
-    throw new WorkflowError(code);
-  });
 }
 
-/**
- * 流程配置数据入口。
- * - 生产构建（vite preview / Vercel 静态托管）：无后端承载，直接用本地数据层。
- * - 本地 dev：优先请求真实 /api/workflow；仅当连接层失败（服务未启动、
- *   代理返回非 JSON）时降级到本地数据层，业务错误（4xx 带 code）不降级。
- */
-export async function api<T>(
-  path: string,
-  method = "GET",
-  body?: unknown,
-): Promise<T> {
-  if (import.meta.env.PROD) return viaStatic<T>(path, method, body);
-
+async function viaRemote<T>(path: string, method: string, body?: unknown): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 15000);
   try {
@@ -46,20 +32,41 @@ export async function api<T>(
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    let data: { code?: string };
-    try {
-      data = await response.json();
-    } catch {
-      // 代理 500 返回 HTML/纯文本：连接层失败，降级
-      return viaStatic<T>(path, method, body);
-    }
-    if (!response.ok) throw new WorkflowError(data.code ?? "server");
+    const data = await response.json() as { code?: string } | null;
+    if (!response.ok) throw new WorkflowError(data?.code ?? "server");
     return data as T;
-  } catch (e) {
-    if (e instanceof WorkflowError) throw e;
-    // 网络中断或超时：连接层失败，降级
-    return viaStatic<T>(path, method, body);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+// Select a source before any write. Losing a remote connection must not
+// turn an unknown workflow result into a local automatic approval.
+async function selectSource(): Promise<WorkflowSource> {
+  const stored = sessionStorage.getItem(SOURCE_KEY);
+  if (stored === "remote" || stored === "static") return stored;
+  let source: WorkflowSource = "remote";
+  try {
+    await viaRemote("bootstrap", "GET");
+  } catch (error) {
+    if (error instanceof WorkflowError) throw error;
+    source = "static";
+  }
+  sessionStorage.setItem(SOURCE_KEY, source);
+  return source;
+}
+
+export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  if (import.meta.env.PROD) return viaStatic<T>(path, method, body);
+  sourceCheck ??= selectSource().catch((error) => {
+    sourceCheck = undefined;
+    throw error;
+  });
+  if (await sourceCheck === "static") return viaStatic<T>(path, method, body);
+  try {
+    return await viaRemote<T>(path, method, body);
+  } catch (error) {
+    if (error instanceof WorkflowError) throw error;
+    throw new WorkflowError("server");
   }
 }

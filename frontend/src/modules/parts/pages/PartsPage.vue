@@ -107,21 +107,21 @@ interface PartFilterState {
   keyword: string; name: string; regulationCode: string; regulationName: string;
   status: PartStatus | ''; certificateNo: string; certificateVersion: string;
   issueDates: string[]; model: string; brand: string; manufacturer: string;
-  creator: string; createdDates: string[]; updater: string; updatedDates: string[];
+  creator: string; createdDates: string[]; updater: string; updatedDates: string[]; disabledDates: string[];
 }
 const query: PartFilterState = reactive({
   keyword: '', name: '', regulationCode: '', regulationName: '', status: '', certificateNo: '',
   certificateVersion: '', issueDates: [], model: '', brand: '', manufacturer: '',
-  creator: '', createdDates: [], updater: '', updatedDates: [],
+  creator: '', createdDates: [], updater: '', updatedDates: [], disabledDates: [],
 });
 const applied = ref<PartFilterState>(JSON.parse(JSON.stringify(query)));
 const FILTER_KEYS = [
   'keyword', 'name', 'regulationCode', 'regulationName', 'status', 'certificateNo', 'certificateVersion',
-  'issueDates', 'model', 'brand', 'manufacturer', 'creator', 'createdDates', 'updater', 'updatedDates',
+  'issueDates', 'model', 'brand', 'manufacturer', 'creator', 'createdDates', 'updater', 'updatedDates', 'disabledDates',
 ] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
-/** 生成厂筛选默认隐藏（2026-12-25 用户裁决），可手动显示后按包含匹配过滤。 */
-const HIDDEN_FILTERS: readonly FilterKey[] = ['regulationName', 'certificateNo', 'certificateVersion', 'model', 'brand', 'manufacturer', 'creator', 'updater', 'updatedDates'];
+/** 制造商筛选默认隐藏（2026-12-25 用户裁决，2026-12-26 更名），可手动显示后按包含匹配过滤。 */
+const HIDDEN_FILTERS: readonly FilterKey[] = ['regulationName', 'certificateNo', 'certificateVersion', 'model', 'brand', 'manufacturer', 'creator', 'updater', 'updatedDates', 'disabledDates'];
 const defaultFilterSettings: { key: FilterKey; visible: boolean }[] = FILTER_KEYS.map(key => ({ key, visible: !HIDDEN_FILTERS.includes(key) }));
 const filterSettings = ref(defaultFilterSettings.map(item => ({ ...item })));
 const filterSettingsOpen = ref(false);
@@ -132,6 +132,7 @@ const FILTER_LABEL_KEYS: Record<FilterKey, string> = {
   status: 'status', certificateNo: 'certificateNo', certificateVersion: 'certificateVersion',
   issueDates: 'issueDate', model: 'model', brand: 'brand', manufacturer: 'manufacturer',
   creator: 'creator', createdDates: 'createdAt', updater: 'updater', updatedDates: 'updatedAt',
+  disabledDates: 'disabledAt',
 };
 function filterLabel(key: FilterKey) {
   return t(`parts.${FILTER_LABEL_KEYS[key]}`);
@@ -160,7 +161,7 @@ const COLUMN_KEYS = [
   'creator', 'createdAt', 'updater', 'updatedAt', 'disabledAt', 'status',
 ] as const;
 type ColumnKey = (typeof COLUMN_KEYS)[number];
-/** 生成厂列与停用时间列默认隐藏（2026-12-25 用户裁决）：生成厂在商标列后，可手动显示。 */
+/** 制造商列与停用时间列默认隐藏（2026-12-25 用户裁决）：制造商在商标列后，可手动显示。 */
 const HIDDEN_COLUMNS: readonly ColumnKey[] = ['issuer', 'agency', 'validUntil', 'model', 'brand', 'manufacturer', 'creator', 'updater', 'updatedAt', 'disabledAt'];
 const defaultColumnSettings = COLUMN_KEYS.map(key => ({
   key,
@@ -197,7 +198,8 @@ const filtered = computed(() => rows.value.filter(row =>
   (!applied.value.creator || row.creator === applied.value.creator) &&
   within(applied.value.createdDates, row.createdAt.slice(0, 10)) &&
   (!applied.value.updater || row.updater === applied.value.updater) &&
-  within(applied.value.updatedDates, row.updatedAt.slice(0, 10)),
+  within(applied.value.updatedDates, row.updatedAt.slice(0, 10)) &&
+  within(applied.value.disabledDates, row.disabledAt?.slice(0, 10) ?? ''),
 ));
 const page = ref(1);
 const pageSize = ref(20);
@@ -230,7 +232,7 @@ function applyFilters() { applied.value = JSON.parse(JSON.stringify(query)); pag
 function resetFilters() {
   Object.assign(query, {
     keyword: '', name: '', regulationCode: '', regulationName: '', status: '', certificateNo: '',
-    certificateVersion: '', issueDates: [], model: '', brand: '', manufacturer: '', creator: '', createdDates: [], updater: '', updatedDates: [],
+    certificateVersion: '', issueDates: [], model: '', brand: '', manufacturer: '', creator: '', createdDates: [], updater: '', updatedDates: [], disabledDates: [],
   });
   applyFilters();
 }
@@ -308,8 +310,8 @@ function open(row?: Part) {
   formRef.value?.clearValidate();
 }
 /**
- * 抽屉字段顺序（2026-11-23 用户裁决；2026-12-25 商标后新增生成厂）：
- * 编号（独立逻辑）→ 法规编号 → 名称 → 商标(结构化表格) → 生成厂 → 型号 → 证书编号 → 版本号 →
+ * 抽屉字段顺序（2026-11-23 用户裁决；2026-12-25 商标后新增制造商）：
+ * 编号（独立逻辑）→ 法规编号 → 名称 → 商标(结构化表格) → 制造商 → 型号 → 证书编号 → 版本号 →
  * 签发日期 → 签发机构 → 认证机构 → 有效期至 → 零部件证书(纯上传) → 版本说明。
  */
 const DETAIL_FIELDS = ['regulationCode', 'name', 'brand', 'manufacturer', 'model', 'certificateNo', 'certificateVersion', 'issueDate', 'issuer', 'agency', 'validUntil'] as const;
@@ -800,7 +802,8 @@ function confirmDiscard() { drawer.value = false; pendingLeave.value?.(true); pe
           <a-select v-else-if="key === 'creator'" id="parts-creator-filter" v-model="query.creator" class="parts-filter-control app-filter-control" :options="creatorOptions.map(value => ({ value, label: value }))" allow-clear show-search :placeholder="t('parts.filterPlaceholder.creator')" :aria-label="t('parts.creator')" />
           <a-range-picker v-else-if="key === 'createdDates'" v-model="query.createdDates" class="parts-filter-control app-filter-control" :aria-label="t('parts.createdAt')" :placeholder="[t('vehicles.startDate'), t('vehicles.endDate')]" />
           <a-select v-else-if="key === 'updater'" id="parts-updater-filter" v-model="query.updater" class="parts-filter-control app-filter-control" :options="creatorOptions.map(value => ({ value, label: value }))" allow-clear show-search :placeholder="t('parts.filterPlaceholder.updater')" :aria-label="t('parts.updater')" />
-          <a-range-picker v-else v-model="query.updatedDates" class="parts-filter-control app-filter-control" :aria-label="t('parts.updatedAt')" :placeholder="[t('vehicles.startDate'), t('vehicles.endDate')]" />
+          <a-range-picker v-else-if="key === 'updatedDates'" v-model="query.updatedDates" class="parts-filter-control app-filter-control" :aria-label="t('parts.updatedAt')" :placeholder="[t('vehicles.startDate'), t('vehicles.endDate')]" />
+          <a-range-picker v-else v-model="query.disabledDates" class="parts-filter-control app-filter-control" :aria-label="t('parts.disabledAt')" :placeholder="[t('vehicles.startDate'), t('vehicles.endDate')]" />
         </div>
         <a-button type="primary" html-type="submit"><template #icon><IconSearch :size="16" /></template>{{ t('parts.searchBtn') }}</a-button>
         <a-button class="app-btn-neutral" html-type="button" @click="resetFilters"><template #icon><IconRefresh :size="16" /></template>{{ t('parts.reset') }}</a-button>

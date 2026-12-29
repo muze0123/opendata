@@ -84,6 +84,7 @@ test("conditions enforce field enum, types, missing context and nesting", () => 
 test("any approval, snapshot immutability and task authorization", () => {
   const d = def([exec("e"), review("r")]);
   const i = start(d, {}, "a");
+  assert.equal(i.revision,0);
   d.nodes = [];
   assert.equal(i.definition.nodes.length, 2);
   assert.throws(() => act(i, i.tasks[0].id, "submit", "c"), /forbidden/);
@@ -194,4 +195,49 @@ test("withdraw cancels pending tasks and releases extension lock", () => {
   terminate(i, "withdrawn", "a");
   assert.equal(i.tasks[0].status, "cancelled");
   assert.equal(i.effects[0].type, "extensionDeclined");
+});
+
+test('execution supports all and any without losing individual submissions', () => {
+ const i = start(def([{...exec('e'),approval:'all'},review('r')]),{},'a');
+ act(i,i.tasks[0].id,'submit','a','已填写');
+ assert.equal(i.tasks[0].status,'pending');
+ assert.equal(i.tasks.length,1);
+ assert.throws(()=>act(i,i.tasks[0].id,'submit','a'),/action/);
+ act(i,i.tasks[0].id,'submit','b');
+ assert.equal(i.tasks[0].decisions.length,2);
+ assert.equal(i.tasks[1].node.kind,'review');
+ const any = start(def([{...exec('e'),approval:'any'}]),{},'a');
+ act(any,any.tasks[0].id,'submit','a');
+ assert.equal(any.status,'completed');
+});
+
+test('transfer preserves assignee history and existing votes without permitting the former handler', () => {
+ const i = start(def([exec('e'),review('r','all')]),{},'a');
+ act(i,i.tasks[0].id,'submit','a');
+ const task=i.tasks[1];
+ act(i,task.id,'approve','a');
+ assert.throws(()=>act(i,task.id,'transfer','a','','c'),/action/);
+ act(i,task.id,'transfer','b','专业审核','c');
+ assert.deepEqual(task.originalAssignees,['a','b']);
+ assert.deepEqual(task.assignees,['a','c']);
+ assert.deepEqual(task.votes,['a']);
+ assert.equal(task.transfers[0].to,'c');
+ assert.throws(()=>act(i,task.id,'approve','b'),/forbidden/);
+ act(i,task.id,'approve','c');
+ assert.equal(i.status,'completed');
+});
+
+test('delivered copy reads are per person and survive termination; future nodes are not readable', async () => {
+ const {readCopy}=await import('./engine.mjs');
+ const cc=id=>({id,kind:'cc',assignment});
+ const i=start(def([cc('before'),exec('e'),cc('after')]),{},'a');
+ assert.equal(i.copies.length,1);
+ terminate(i,'withdrawn','a');
+ readCopy(i,'before','b');
+ assert.equal(i.copies[0].reads[0].actor,'b');
+ const count=i.history.length;
+ readCopy(i,'before','b');
+ assert.equal(i.history.length,count);
+ assert.throws(()=>readCopy(i,'before','c'),/forbidden/);
+ assert.throws(()=>readCopy(i,'after','a'),/forbidden/);
 });

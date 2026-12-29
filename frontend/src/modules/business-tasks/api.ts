@@ -1,10 +1,25 @@
 import { useAuthStore } from '../auth/stores/auth';
+import { staticSession } from '../ai-static/staticApi';
 import type { Action, ActionLog, ErrorResponse, Session, Task, TaskPage, TaskStatus } from './data/contracts';
 
 export class TaskApiError extends Error {
   constructor(public code: string, public status = 0, public requestId?: string) { super(code); }
 }
 const BASE = '/api/opendata/v1';
+
+/**
+ * 静态会话兜底：纯静态托管（分享链接）没有 /api/opendata/v1 后端，spa.py
+ * 会把 /session 回退成 index.html（非 JSON）→ 连接层失败。此时返回本地
+ * 演示会话（含 opendata.ai.manage），使侧栏「AI模型配置 / MCP 服务」菜单
+ * 与路由守卫按有权限处理。本地 dev 起了后端则不受影响（fetch 成功）。
+ */
+export const getSession = (signal?: AbortSignal): Promise<Session> => {
+  if (import.meta.env.PROD) return Promise.resolve(staticSession());
+  return request<Session>('/session', { signal }).catch((error: unknown) => {
+    if (error instanceof TaskApiError && error.status >= 400) throw error;
+    return staticSession();
+  });
+};
 async function request<T>(path: string, options: { signal?: AbortSignal; action?: Action; key?: string } = {}): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -37,7 +52,6 @@ async function request<T>(path: string, options: { signal?: AbortSignal; action?
     options.signal?.removeEventListener('abort', abort);
   }
 }
-export const getSession = (signal?: AbortSignal) => request<Session>('/session', { signal });
 export const getTask = (id: string, signal?: AbortSignal) => request<Task>(`/tasks/${encodeURIComponent(id)}`, { signal });
 export const getTaskActions = (id: string, signal?: AbortSignal) => request<ActionLog[]>(`/tasks/${encodeURIComponent(id)}/actions`, { signal });
 export function listTasks(query: { page: number; size: number; status: TaskStatus | ''; q: string }, signal?: AbortSignal) {

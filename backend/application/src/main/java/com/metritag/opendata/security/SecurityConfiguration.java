@@ -6,6 +6,7 @@ import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
+import org.springframework.core.annotation.Order;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -37,10 +38,20 @@ public class SecurityConfiguration {
         registration.setOrder(Integer.MIN_VALUE);
         return registration;
     }
+    @Bean @Order(1)
+    public SecurityFilterChain mcpTransport(HttpSecurity http) throws Exception {
+        // The transport controller authenticates its own scoped bearer credentials.
+        return http.securityMatcher("/api/mcp", "/.well-known/oauth-protected-resource/api/mcp").csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -> auth.anyRequest().permitAll()).build();
+    }
     private HttpSecurity base(HttpSecurity http, ObjectMapper json) throws Exception {
         return http.csrf(csrf -> csrf.disable()).sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                .requestMatchers("/api/opendata/v1/mcp/**").hasAuthority("SCOPE_opendata.ai.manage")
+                .requestMatchers("/api/opendata/v1/ai/model", "/api/opendata/v1/ai/model/test").hasAuthority("SCOPE_opendata.ai.manage")
+                .requestMatchers(HttpMethod.POST, "/api/opendata/v1/ai/chat").hasAnyAuthority("SCOPE_opendata.ai.chat", "SCOPE_opendata.ai.manage")
                 .requestMatchers(HttpMethod.POST, "/api/opendata/v1/tasks").hasAuthority("SCOPE_opendata.tasks.dispatch")
                 .requestMatchers(HttpMethod.POST, "/api/opendata/v1/tasks/*/actions").hasAnyAuthority("SCOPE_opendata.tasks.write", "SCOPE_opendata.tasks.dispatch")
                 .requestMatchers(HttpMethod.GET, "/api/opendata/v1/session", "/api/opendata/v1/tasks", "/api/opendata/v1/tasks/**").hasAuthority("SCOPE_opendata.tasks.read")
@@ -73,7 +84,7 @@ public class SecurityConfiguration {
                 boolean valid = supplied != null && MessageDigest.isEqual(("Bearer " + token).getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8));
                 if (valid) {
                     var principal = new RequestIdentity.LocalUser(request.getHeader("X-Dev-Tenant"), request.getHeader("X-Dev-User"));
-                    var scopes = List.of("opendata.tasks.read", "opendata.tasks.write", "opendata.tasks.dispatch").stream().map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope)).toList();
+                    var scopes = List.of("opendata.tasks.read", "opendata.tasks.write", "opendata.tasks.dispatch", "opendata.ai.manage", "opendata.ai.chat").stream().map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope)).toList();
                     SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, scopes));
                 }
                 chain.doFilter(request, response);

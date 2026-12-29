@@ -156,7 +156,7 @@ function onCancel() {
 .app-confirm-icon-success { color: rgb(var(--success-6)); }
 .app-confirm-icon-danger { color: rgb(var(--danger-6)); }
 .app-confirm-copy { min-width: 0; }
-.mt-confirm-close { padding: 0; width: var(--mt-ds-control-height); height: var(--mt-ds-control-height); color: var(--mt-ds-text-secondary); }
+.mt-confirm-close { padding: 0; width: var(--mt-ds-close-size); height: var(--mt-ds-close-size); border-radius: 0; font-size: var(--mt-ds-close-icon); color: var(--mt-ds-text-secondary); }
 .app-confirm-title {
   margin: 0;
   font-size: var(--mt-ds-font-title);

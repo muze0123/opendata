@@ -1,5 +1,6 @@
 import { reactive, watch } from 'vue';
 import { api } from '../../workflow/api';
+import { useUserStore } from '../../user-management/stores/users';
 import type { Definition } from '../../workflow/data/model';
 
 export type TaskStatus = 'pending' | 'in-progress' | 'completed' | 'rejected' | 'recalled' | 'cancelled';
@@ -73,6 +74,7 @@ export interface TaskRecord {
   orchestrationId?: string;
   workflowSnapshot?: Definition;
   workflowInstanceId?: string;
+  submissionRequestId?: string;
   approvalResult?: 'approved' | 'pending';
 }
 
@@ -224,12 +226,20 @@ const DEFAULT_SOURCE_APP: TaskAppCode = 'hmg';
  * 展示记录沿用任务中心当前本地存储；流程实例与提交回执由流程服务持久化。
  */
 export async function createTaskFromDrawer(input: CreateTaskDrawerInput): Promise<TaskRecord> {
-  // 服务端在同一事务内决定免审批或启动唯一流程；读取失败不能视为免审批。
+  const requestId = input.requestId ?? crypto.randomUUID();
+  const existing = taskRecords.find(task => task.submissionRequestId === requestId);
+  if (existing) return existing;
+  const assigneeNames = new Map(useUserStore().users.map(user => [user.id, user.name]));
+  assigneeNames.set('u-admin', currentTaskUser);
+  const assigneeName = (id: string) => assigneeNames.get(id) ?? id;
+  // The selected workflow service decides whether approval is required.
   type StartedInstance = { id: string; definition: Definition; status: string; tasks: { id: string; node: Definition['nodes'][number]; assignees: string[]; status: string }[] };
   const submission = await api<{ status: string; approvalResult: 'approved' | 'pending'; approvalRequired: boolean; instance?: StartedInstance }>('submissions', 'POST', {
-    requestId: input.requestId ?? crypto.randomUUID(), platformCode: 'opendata', formCode: 'task-center',
+    requestId, platformCode: 'opendata', formCode: 'task-center',
     context: { formData: { name: input.taskName, priority: input.priority, description: input.taskDescription ?? '', deadline: input.deadline ?? '', creator: currentTaskUser, status: 'pending', sourceApp: DEFAULT_SOURCE_APP, targetApp: input.targetApp } },
   });
+  const recorded = taskRecords.find(task => task.submissionRequestId === requestId);
+  if (recorded) return recorded;
   const instance = submission.instance;
   const snapshot = instance?.definition;
   const completed = submission.status === 'completed';
@@ -237,7 +247,7 @@ export async function createTaskFromDrawer(input: CreateTaskDrawerInput): Promis
     { id: 'start', type: 'submit', title: '提交', assignee: currentTaskUser, status: 'completed' },
     ...instance.tasks.map((item): TaskFlowNode => ({
       id: item.node.id, type: item.node.kind === 'review' ? 'review' : 'submit',
-      title: item.node.name || item.node.kind, assignee: item.assignees.join('、'),
+      title: item.node.name || item.node.kind, assignee: item.assignees.map(assigneeName).join('、'),
       status: item.status === 'completed' ? 'completed' : 'current',
     })),
     { id: 'end', type: 'end', title: '结束', assignee: '', status: completed ? 'completed' : 'pending' },
@@ -254,7 +264,7 @@ export async function createTaskFromDrawer(input: CreateTaskDrawerInput): Promis
     deadline: input.deadline || '',
     sourceApp: DEFAULT_SOURCE_APP, targetApp: input.targetApp, project: 'aionY', vehicle: 'AION Y',
     creator: currentTaskUser,
-    assignees: instance?.tasks.filter(item => item.status !== 'completed').flatMap(item => item.assignees) ?? [],
+    assignees: instance?.tasks.filter(item => item.status !== 'completed').flatMap(item => item.assignees.map(assigneeName)) ?? [],
     copiedUsers: [],
     attachments: (input.attachments ?? []).map((item, index) => ({
       id: `att-${Date.now()}-${index}`, name: item.name, size: item.size, type: '',
@@ -265,6 +275,7 @@ export async function createTaskFromDrawer(input: CreateTaskDrawerInput): Promis
     handlingOpinion: '',
     orchestrationId: snapshot?.id,
     workflowSnapshot: snapshot,
+    submissionRequestId: requestId,
     approvalResult: submission.approvalResult,
     workflowInstanceId: instance?.id,
   };

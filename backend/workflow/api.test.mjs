@@ -80,6 +80,7 @@ test("HTTP persistence, optimistic locking, transactional business hooks", async
     assert.equal(duplicate.status, 422);
     const done = await call(`instances/${i.id}/action`, "POST", {
       taskId: i.tasks[0].id,
+      revision: i.revision,
       action: "approve",
     });
     assert.equal(done.data.status, "completed");

@@ -17,6 +17,10 @@ const props = defineProps<{
   roles: { id: string; name: string }[];
 }>();
 const { t } = useI18n();
+const operationMode = computed({
+  get: () => props.node.approval ?? 'any',
+  set: (value: 'all' | 'any') => { props.node.approval = value; },
+});
 const options = computed(() =>
   props.node.assignment.mode === "members"
     ? props.users
@@ -43,10 +47,12 @@ const options = computed(() =>
           }}
         </dd>
       </div>
-      <div v-if="node.kind === 'review'" class="app-detail-row">
-        <dt class="app-detail-label">{{ t("workflow.approval") }}</dt>
+      <div v-if="['execute', 'review'].includes(node.kind) && node.assignment.mode !== 'auto'" class="app-detail-row">
+        <dt class="app-detail-label">{{ node.kind === "execute" ? t("workflow.executionMode") : t("workflow.approval") }}</dt>
         <dd class="app-detail-value">
-          {{ node.approval === "all" ? t("workflow.all") : t("workflow.any") }}
+          {{ node.kind === "execute"
+            ? operationMode === "all" ? t("workflow.executeAll") : t("workflow.executeAny")
+            : operationMode === "all" ? t("workflow.all") : t("workflow.any") }}
         </dd>
       </div>
       <template v-if="node.message"
@@ -118,15 +124,15 @@ const options = computed(() =>
               >{{ option.name }}</a-option
             ></a-select
           ></a-form-item
-        ><a-form-item v-if="node.kind === 'review'"
+        ><a-form-item v-if="['execute', 'review'].includes(node.kind) && node.assignment.mode !== 'auto'"
           ><template #label
             ><span class="app-field-label">{{
-              t("workflow.approval")
+              node.kind === "execute" ? t("workflow.executionMode") : t("workflow.approval")
             }}</span></template
-          ><a-radio-group v-model="node.approval" :disabled="readonly"
-            ><a-radio value="all">{{ t("workflow.all") }}</a-radio
+          ><a-radio-group v-model="operationMode" :disabled="readonly"
+            ><a-radio value="all">{{ node.kind === "execute" ? t("workflow.executeAll") : t("workflow.all") }}</a-radio
             ><a-radio value="any">{{
-              t("workflow.any")
+              node.kind === "execute" ? t("workflow.executeAny") : t("workflow.any")
             }}</a-radio></a-radio-group
           ></a-form-item
         ></a-form

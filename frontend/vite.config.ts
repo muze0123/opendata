@@ -1,5 +1,6 @@
-import { defineConfig } from 'vite';
+import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { vitePluginForArco } from '@arco-plugins/vite-vue';
 
@@ -23,16 +24,19 @@ export default defineConfig(({ command, isPreview }) => {
       exclude: ['@vue-office/pdf', '@vue-office/docx'],
     },
     server: {
+      fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../contracts/workflow', import.meta.url))] },
       host: token ? '127.0.0.1' : '0.0.0.0',
       allowedHosts: token ? ['localhost', '127.0.0.1'] : true,
       proxy: {
         '/api/workflow': 'http://127.0.0.1:4318',
         '/api/opendata': { target, headers },
+        '/api/mcp': { target },
+        '/.well-known/oauth-protected-resource/api/mcp': { target },
       },
     },
     preview: {
       host: '0.0.0.0', allowedHosts: true,
-      proxy: { '/api/workflow': 'http://127.0.0.1:4318', '/api/opendata': { target } },
+      proxy: { '/api/workflow': 'http://127.0.0.1:4318', '/api/opendata': { target }, '/api/mcp': { target }, '/.well-known/oauth-protected-resource/api/mcp': { target } },
     },
   };
 });

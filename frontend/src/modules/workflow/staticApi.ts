@@ -11,12 +11,23 @@ import type {
   FormField,
   WorkflowNode,
 } from "./data/model";
+import { normalizeFormContext, start, validateDefinition } from "../../../../contracts/workflow/engine.mjs";
+import { useUserStore } from "../user-management/stores/users";
 import { dictionaries, platforms } from "./staticData";
 
 const STORAGE_KEY = "opendata-workflow-static-v1";
 
+interface SubmissionReceipt {
+  request: string;
+  status: 'completed' | 'running';
+  approvalResult: 'approved' | 'pending';
+  approvalRequired: boolean;
+  instance?: ReturnType<typeof start<Definition>>;
+}
+
 interface Store {
   definitions: Definition[];
+  submissions?: Record<string, SubmissionReceipt>;
 }
 
 function formFields(platformCode: string, formCode: string): FormField[] {
@@ -158,7 +169,7 @@ function structureOf(definition: Definition): string {
 
 function assertName(name: string): void {
   const trimmed = name.trim();
-  if (!trimmed || trimmed.length > 20) fail("basic");
+  if (!trimmed || [...trimmed].length > 50) fail("basic");
 }
 
 function assertUnique(name: string, store: Store, excludeId?: string): void {
@@ -193,6 +204,47 @@ export async function staticApi<T>(
     return result as T;
   }
 
+  if (resource === "submissions" && method === "POST" && !id) {
+    const { platformCode, formCode, requestId } = payload;
+    if (typeof platformCode !== "string" || typeof formCode !== "string" ||
+        !validBinding(platformCode, formCode)) fail("binding");
+    if (typeof requestId !== "string" || !/^[A-Za-z0-9._-]{1,128}$/.test(requestId)) fail("basic");
+    const context = bodyOf(payload.context);
+    const request = JSON.stringify({ platformCode, formCode, context });
+    const submissions = store.submissions ?? {};
+    const existing = Object.hasOwn(submissions, requestId) ? submissions[requestId] : undefined;
+    if (existing) {
+      if (existing.request !== request) fail("conflict");
+      return clone(existing) as T;
+    }
+    const matches = store.definitions.filter(
+      (definition) => definition.enabled && definition.platformCode === platformCode && definition.formCode === formCode,
+    );
+    if (matches.length > 1) fail("bindingConflict");
+    const fields = formFields(platformCode, formCode);
+    const definition = matches[0];
+    // Role membership comes from the same directory used by the workflow editor.
+    const roles: Record<string, string[]> = {};
+    if (definition) {
+      for (const user of useUserStore().users.filter((member) => member.enabled)) {
+        for (const role of user.roleIds) (roles[role] ??= []).push(user.id);
+      }
+    }
+    const instance = definition
+      ? start({ ...definition, formFields: fields }, { ...context, roles, returnCount: 0 }, "u-admin")
+      : undefined;
+    if (!instance) normalizeFormContext(fields, context);
+    const status = instance?.status ?? "completed";
+    const receipt: SubmissionReceipt = {
+      request, status, approvalRequired: Boolean(instance),
+      approvalResult: status === "completed" ? "approved" : "pending",
+      instance,
+    };
+    store.submissions = { ...submissions, [requestId]: receipt };
+    write(store);
+    return clone(receipt) as T;
+  }
+
   if (resource === "definitions") {
     if (method === "POST" && !id) {
       const name = String(payload.name ?? "");
@@ -224,6 +276,15 @@ export async function staticApi<T>(
       if (!current) fail("missing");
       if (current.builtin) fail("locked");
       if (payload.revision !== current.revision) fail("conflict");
+      if (payload.enabled) {
+        if (!current.platformCode || !current.formCode ||
+            !validBinding(current.platformCode, current.formCode)) fail("binding");
+        if (store.definitions.some((definition) => definition.id !== current.id && definition.enabled &&
+            definition.platformCode === current.platformCode && definition.formCode === current.formCode)) {
+          fail("bindingConflict");
+        }
+        validateDefinition({ ...current, formFields: formFields(current.platformCode, current.formCode) });
+      }
       current.enabled = Boolean(payload.enabled);
       current.revision += 1;
       write(store);

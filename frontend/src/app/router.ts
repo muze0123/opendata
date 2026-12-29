@@ -1,6 +1,8 @@
 import { MESSAGE_SETTINGS_ENABLED, NUMBERING_ENABLED } from './features';
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '../modules/auth/stores/auth';
+import { getSession } from '../modules/business-tasks/api';
+import { AI_MANAGE_SCOPE } from '../modules/ai-model/api';
 import { topNavigationItems } from './navigation';
 
 const pendingRoutes = topNavigationItems
@@ -9,7 +11,7 @@ const pendingRoutes = topNavigationItems
   .filter(child => child.path !== '/settings/account')
   .filter(child => child.path !== '/settings/messages')
   .filter(child => child.path !== '/settings/third-party-notifications')
-  .filter(child => child.path !== '/settings/version-history')
+  .filter(child => child.path !== '/settings/version-history' && child.path !== '/settings/ai-model' && child.path !== '/settings/mcp-service')
   .filter(child => child.path !== '/settings/workflow')
   .filter(child => child.path !== '/settings/numbering')
   .filter((child) => child.path !== '/settings/departments')
@@ -119,6 +121,8 @@ const router = createRouter({
     { path: '/data/parts/:id/relations/tasks/:taskId', name: 'part-related-task', component: () => import('../modules/parts/pages/PartRelationsPage.vue'), meta: { layout: 'product', requiresAuth: true } },
     { path: '/data/parts/:id', name: 'part-detail', component: () => import('../modules/parts/pages/PartsPage.vue'), meta: { layout: 'product', requiresAuth: true } },
     { path: '/settings/version-history', name: 'version-history', component: () => import('../modules/version-history/pages/VersionHistoryPage.vue'), meta: { layout: 'product', requiresAuth: true } },
+    { path: '/settings/ai-model', name: 'ai-model', component: () => import('../modules/ai-model/pages/AiModelPage.vue'), meta: { layout: 'product', requiresAuth: true } },
+    { path: '/settings/mcp-service', name: 'mcp-service', component: () => import('../modules/mcp/pages/McpServicePage.vue'), meta: { layout: 'product', requiresAuth: true } },
     { path: '/settings/third-party-notifications', name: 'third-party-notifications', component: () => import('../modules/third-party-notifications/pages/ThirdPartyNotificationsPage.vue'), meta: { layout: 'product', requiresAuth: true } },
     { path: '/settings/messages', name: 'message-settings', component: () => import('../modules/message-settings/pages/MessageSettingsPage.vue'), meta: { layout: 'product', requiresAuth: true } },
     { path: '/settings/account', name: 'settings-account', component: () => import('../modules/account/pages/AccountPage.vue'), meta: { layout: 'product', requiresAuth: true } },
@@ -141,7 +145,7 @@ const router = createRouter({
   ],
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   if (!NUMBERING_ENABLED && to.name === 'numbering') {
     return '/settings/users';
   }
@@ -160,6 +164,11 @@ router.beforeEach((to) => {
   // 需要登录但未登录：导向登录页，并带上来源地址以便登录后回跳
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } };
+  }
+
+  if (to.name === 'ai-model' || to.name === 'mcp-service') {
+    const session = await getSession().catch(() => null);
+    if (!session?.scopes.includes(AI_MANAGE_SCOPE)) return { path: '/settings/users', replace: true };
   }
 
   // 已登录用户访问登录页：直接进主页，避免重复登录

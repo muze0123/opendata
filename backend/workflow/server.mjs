@@ -4,7 +4,7 @@ import { publishDefinition, synchronizeInstance } from "./warmflow.mjs";
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
   builtins,
@@ -12,6 +12,7 @@ import {
   normalizeFormContext,
   start,
   act,
+  readCopy,
   terminate,
   DomainError,
   dictionaries,
@@ -108,16 +109,23 @@ function inlineMessageContent(definition) {
   return definition;
 }
 
-export function dispatch(method, path, body, actor) {
+const tenantOf = item => item.tenant ?? '';
+function scopedInstance(id, tenant) {
+  const instance = get('instance', id);
+  if (tenantOf(instance) !== tenant) throw new DomainError('missing', 404);
+  instance.revision ??= 0;
+  return instance;
+}
+export function dispatch(method, path, body, actor, tenant = '') {
   const parts = path.split("/").filter(Boolean).slice(2),
     [resource, id, operation] = parts;
   if (method === "GET" && resource === "bootstrap")
     return {
       definitions: all("definition").map(inlineMessageContent),
-      instances: all("instance"),
+      instances: all("instance").filter(item => tenantOf(item) === tenant),
       activities: all("activity"),
       risks: all("risk"),
-      messages: all("message"),
+      messages: all("message").filter(item => !item.instanceId || all("instance").some(instance => instance.id === item.instanceId && tenantOf(instance) === tenant)),
       dictionaries,
       platforms,
       adapters: Object.fromEntries(
@@ -131,19 +139,20 @@ export function dispatch(method, path, body, actor) {
     validateBinding(body);
     requireValue(typeof body.requestId === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(body.requestId), 'basic');
     const request = JSON.stringify({ platformCode:body.platformCode, formCode:body.formCode, context:body.context ?? {} });
-    const existing = db.prepare("SELECT data FROM records WHERE kind='submission' AND id=?").get(body.requestId);
+    const storageId = tenant ? `${tenant}:${body.requestId}` : body.requestId;
+    const existing = db.prepare("SELECT data FROM records WHERE kind='submission' AND id=?").get(storageId);
     if (existing) {
       const saved = JSON.parse(existing.data);
-      requireValue(saved.request === request, 'conflict');
+      requireValue(saved.request === request && (saved.actor ?? 'u-admin') === actor, 'conflict');
       return saved;
     }
     const matches = all('definition').filter(item => item.enabled && item.platformCode === body.platformCode && item.formCode === body.formCode);
     requireValue(matches.length <= 1, 'bindingConflict');
     const instance = matches.length ? dispatch('POST', '/api/workflow/instances', {
       definitionId:matches[0].id, platformCode:body.platformCode, formCode:body.formCode, context:body.context ?? {},
-    }, actor) : undefined;
+    }, actor, tenant) : undefined;
     const receipt = {
-      id:body.requestId, request, platformCode:body.platformCode, formCode:body.formCode,
+      id:storageId, requestId:body.requestId, tenant, actor, request, platformCode:body.platformCode, formCode:body.formCode,
       status:instance?.status ?? 'completed',
       approvalResult: !instance || instance.status === 'completed' ? 'approved' : 'pending',
       approvalRequired:Boolean(instance), instance,
@@ -296,24 +305,38 @@ export function dispatch(method, path, body, actor) {
           context.riskId = risk.id;
         }
       }
+      // Existing task definitions may have been saved with the old 50-character name limit.
+      if (d.platformCode === 'opendata' && d.formCode === 'task-center') d.formFields = formFields(d);
       const instance = start(d, context, actor);
+      instance.tenant = tenant;
       effects(instance);
       put("instance", instance);
       return instance;
     }
+    if (method === "GET" && id && !operation) return scopedInstance(id, tenant);
     if (method === "POST" && id) {
-      const i = get("instance", id);
-      requireValue(body.revision === i.revision, "conflict");
+      const i = scopedInstance(id, tenant);
+      const requestId = body.requestId;
+      let commandId, fingerprint;
+      if (requestId !== undefined) {
+        requireValue(typeof requestId === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(requestId), 'basic');
+        commandId = JSON.stringify([tenant, id, requestId]);
+        fingerprint = JSON.stringify({ actor, operation, taskId:body.taskId, action:body.action, comment:body.comment ?? '', target:body.target, nodeId:body.nodeId });
+        const existing = all('instanceCommand').find(command => command.id === commandId);
+        if (existing) { requireValue(existing.fingerprint === fingerprint, 'conflict'); return i; }
+      }
+      requireValue(body.revision === (i.revision ?? 0), "conflict");
       if (operation === "action")
-        act(i, body.taskId, body.action, actor, body.comment);
-      else if (operation === "withdraw") {
-        requireValue(i.initiator === actor, "forbidden");
-        terminate(i, "withdrawn", actor);
-      } else if (operation === "cancel") terminate(i, "cancelled", actor);
-      else throw new DomainError("missing", 404);
+        act(i, body.taskId, body.action, actor, body.comment, body.target);
+      else if (operation === 'read') readCopy(i, body.nodeId, actor);
+      else if (operation === "withdraw" || operation === 'cancel') {
+        if (i.initiator !== actor) throw new DomainError('forbidden',403);
+        terminate(i, operation === 'withdraw' ? 'withdrawn' : 'cancelled', actor);
+      } else throw new DomainError("missing", 404);
       i.revision = (i.revision ?? 0) + 1;
       effects(i);
       put("instance", i);
+      if (commandId) put('instanceCommand',{ id:commandId,fingerprint,instanceId:id,tenant });
       return i;
     }
   }
@@ -349,9 +372,17 @@ async function handleRequest(req, res) {
       res.end(JSON.stringify({ ok: true, mode: "local-development" }));
       return;
     }
-    // The host project has mock authentication. This service intentionally listens on loopback only.
-    if (!req.headers.authorization?.startsWith("Bearer mock-token-"))
-      throw new DomainError("unauthorized", 401);
+    // Service identity headers are trusted only after authenticating the explicitly configured bridge token.
+    const bearer = req.headers.authorization ?? '';
+    const serviceToken = process.env.WORKFLOW_SERVICE_TOKEN;
+    const expected = serviceToken ? Buffer.from(`Bearer ${serviceToken}`) : undefined;
+    const actual = Buffer.from(bearer);
+    const service = Boolean(expected && expected.length === actual.length && timingSafeEqual(expected, actual));
+    const hasProxyHeaders = req.headers['x-workflow-actor'] !== undefined || req.headers['x-workflow-tenant'] !== undefined;
+    if ((!service && !bearer.startsWith('Bearer mock-token-')) || (hasProxyHeaders && !service)) throw new DomainError('unauthorized',401);
+    const actor = service ? req.headers['x-workflow-actor'] : bearer.startsWith('Bearer mock-token-user-') ? bearer.slice('Bearer mock-token-user-'.length) : 'u-admin';
+    const tenant = service ? req.headers['x-workflow-tenant'] : '';
+    if (typeof actor !== 'string' || !actor.trim() || actor.length > 200 || typeof tenant !== 'string' || (service && (!tenant.trim() || tenant.length > 200))) throw new DomainError('unauthorized',401);
     if (
       req.method !== "GET" &&
       req.headers.origin &&
@@ -365,11 +396,12 @@ async function handleRequest(req, res) {
     }
     const body = raw ? JSON.parse(raw) : {};
     const requestPath = new URL(req.url, "http://localhost").pathname;
+    if (service && !/^\/api\/workflow\/(?:submissions|instances)(?:\/|$)/.test(requestPath)) throw new DomainError('forbidden',403);
     const retry = requestPath.match(
       /^\/api\/workflow\/instances\/([^/]+)\/retry$/,
     );
     if (req.method === "POST" && retry) {
-      const instance = get("instance", retry[1]);
+      const instance = scopedInstance(retry[1], tenant);
       requireValue(instance.revision === body.revision, "conflict");
       const task = instance.tasks.find(
         (t) => t.id === body.taskId && t.status === "external",
@@ -425,19 +457,20 @@ async function handleRequest(req, res) {
     db.exec("BEGIN IMMEDIATE");
     try {
       const instanceMatch = requestPath.match(/^\/api\/workflow\/instances\/([^/]+)\//);
-      const before = instanceMatch ? get("instance", instanceMatch[1]) : undefined;
+      const before = instanceMatch ? scopedInstance(instanceMatch[1], tenant) : undefined;
       const result = dispatch(
         req.method,
         new URL(req.url, "http://localhost").pathname,
         body,
-        "u-admin",
+        actor,
+        tenant,
       );
       if (req.method === "POST" && /^\/api\/workflow\/instances(?:\/[^/]+\/(?:action|withdraw|cancel))?$/.test(requestPath)) {
-        await synchronizeInstance(before, result, body.action, body.taskId);
+        if (!before || before.revision !== result.revision) await synchronizeInstance(before, result, body.action, body.taskId, actor);
         put("instance", result);
       }
       if (req.method === 'POST' && requestPath === '/api/workflow/submissions' && result.instance && !result.instance.engineInstanceId) {
-        await synchronizeInstance(undefined, result.instance);
+        await synchronizeInstance(undefined, result.instance, undefined, undefined, actor);
         put('instance', result.instance);
         put('submission', result);
       }

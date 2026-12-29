@@ -13,7 +13,7 @@ const fields = {
   'opendata/part': [text('code','零部件编号','Part number'), text('name','零部件名称','Part name',{maxLength:100}), text('regulationCode','法规编号','Regulation number'), text('certificateNo','零部件证书编号','Certificate number',{maxLength:100}), text('certificateVersion','零部件证书版本号','Certificate version',{maxLength:20}), date('issueDate','签发日期','Issue date'), text('issuer','签发机构','Issuer',{maxLength:100}), text('agency','认证机构','Certification authority',{maxLength:100}), date('validUntil','有效期至','Expiry date'), text('model','型号','Model',{maxLength:100}), text('versionNote','版本说明','Version note',{maxLength:200}), status()],
   'opendata/vehicle': [text('code','车辆编号','Vehicle number'), text('directory','所属目录','Directory'), {code:'production',name:'量产车辆',nameEn:'Production vehicle',type:'boolean'}, date('effective','生效日期','Effective date'), text('region','适用区域','Region'), text('owner','负责人','Owner'), text('description','描述','Description')],
   'opendata/task-center': [
-    text('name','任务名称','Task name',{required:true,maxLength:50}),
+    text('name','任务名称','Task name',{required:true,maxLength:200}),
     text('description','任务描述','Task description',{maxLength:200}),
     enumeration('priority','优先级','Priority',['low','medium','high','urgent'],['低','中','高','紧急']),
     enumeration('status','任务状态','Task status',['pending','in-progress','completed','rejected','recalled','cancelled'],['待处理','处理中','已完成','已驳回','已撤回','已作废']),
@@ -35,10 +35,4 @@ fields['hmg/certificate-management'].push(enumeration('status','任务状态','T
 fields['ecoc/vin-review'] = ecocVin.fields;
 fields['ecoc/whole-order-review'] = [text('name','任务名称','Task name'),text('creator','创建人','Created by'),text('productionOwner','生产填报负责人','Production owner'),text('salesOwner','销售填报负责人','Sales owner'),text('status','任务状态','Task status')];
 export function defaultFormFields(platform, form) { return structuredClone(fields[`${platform}/${form}`] ?? []); }
-export const FIELD_OPERATORS = {
-  text: ['eq','ne','contains','notContains','empty','notEmpty'],
-  number: ['eq','ne','gt','gte','lt','lte','empty','notEmpty'],
-  date: ['eq','ne','gt','gte','lt','lte','empty','notEmpty'],
-  enum: ['eq','ne','in','notIn','empty','notEmpty'],
-  boolean: ['eq','ne','empty','notEmpty'],
-};
+export { FIELD_OPERATORS } from '../../contracts/workflow/engine.mjs';

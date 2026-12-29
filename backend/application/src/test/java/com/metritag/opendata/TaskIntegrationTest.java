@@ -93,7 +93,7 @@ class TaskIntegrationTest {
     }
     @Test void realPostgresFlywayAndHttpServerAreRunning() throws Exception {
         assertThat(jdbc.queryForObject("SELECT version()", String.class)).contains("PostgreSQL 17");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class)).isEqualTo(8);
         var response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/actuator/health")).build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("UP");

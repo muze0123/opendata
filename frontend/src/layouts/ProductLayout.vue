@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { messageTitleLabel, messageDetailLabel } from "../modules/messages/labels";
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import {
@@ -10,6 +10,8 @@ import {
 import { useMessagesStore } from '../modules/messages/store';
 import { useLocaleStore } from '../app/stores/locale';
 import { useUserProfileStore } from '../app/stores/userProfile';
+import { getSession } from '../modules/business-tasks/api';
+import { AI_MANAGE_SCOPE } from '../modules/ai-model/api';
 import { useAuthStore } from '../modules/auth/stores/auth';
 import { topNavigationItems, activeTopItem, isTopItemActive, type NavigationChild } from '../app/navigation';
 import { useTaskCenterStore } from '../modules/task-center/stores/taskCenter';
@@ -55,7 +57,18 @@ async function handleLogout() {
 }
 
 /* 左侧栏内容：当前激活顶部项的 children；无 children（首页/任务中心/基础数据库）时隐藏左侧栏。 */
-const sidebarChildren = computed<NavigationChild[]>(() => activeTopItem(route.path)?.children ?? []);
+const canManageAi = ref(false);
+watch(() => authStore.token, async (token, _previous, onCleanup) => {
+  canManageAi.value = false;
+  if (!token) return;
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  const session = await getSession(controller.signal).catch(() => null);
+  if (!controller.signal.aborted) canManageAi.value = session?.scopes.includes(AI_MANAGE_SCOPE) ?? false;
+}, { immediate: true });
+const sidebarChildren = computed<NavigationChild[]>(() =>
+  (activeTopItem(route.path)?.children ?? []).filter(child => !['ai-model', 'mcp-service'].includes(child.name) || canManageAi.value));
+
 const sidebarVisible = computed(() => sidebarChildren.value.length > 0);
 function isChildActive(child: NavigationChild) {
   return route.path === child.path || route.path.startsWith(`${child.path}/`);

@@ -51,3 +51,16 @@ test('native compiler generates safe business map expressions', () => {
   assert.ok(expression.includes("#formData['production'] == false"));
   assert.ok(expression.includes("#formData['code'].contains('O''Neil')"));
 });
+
+test('HMG template conditions accept current vehicle groups and both country representations', () => {
+ const fields=formFields(definition('hmg','task-fill-template'));
+ const country=fields.find(field=>field.code==='country');
+ const vehicle=fields.find(field=>field.code==='vehicleType');
+ assert.deepEqual(vehicle.options.map(option=>option.value),['m1n1','n2n3','m2m3']);
+ assert.ok(country.options.some(option=>option.value==='CN'));
+ assert.ok(country.options.some(option=>option.value==='china'));
+ assert.ok(country.options.some(option=>option.value==='eu'));
+ validateTree(tree(leaf('country','eq','CN'),leaf('vehicleType','eq','m1n1')),'normal',1,fields);
+ const instance=start({...definition('hmg','task-fill-template'),formFields:fields},{formData:{country:'CN',vehicleType:'m1n1',region:'asia'}},'u-admin');
+ assert.equal(evaluate(tree(leaf('country','eq','CN'),leaf('vehicleType','eq','m1n1')),instance.context),true);
+});

@@ -1,7 +1,7 @@
 import { MESSAGE_SETTINGS_ENABLED, NUMBERING_ENABLED } from './features';
 import type { Component } from 'vue';
 import {
-  IconHome, IconSchedule, IconStorage, IconSettings, IconHistory,
+  IconHome, IconSchedule, IconStorage, IconSettings, IconHistory, IconRobot,
   IconEmail, IconUser, IconBranch, IconUserGroup, IconShareAlt, IconOrderedList,
 } from '@arco-design/web-vue/es/icon';
 import IconPartsModule from '../shared/icons/IconPartsModule.vue';
@@ -60,6 +60,8 @@ export const topNavigationItems: NavigationItem[] = [
       ...(NUMBERING_ENABLED ? [{ name: 'numbering', path: '/settings/numbering', labelKey: 'nav.settings.numbering', icon: IconOrderedList }] : []),
       { name: 'audit', path: '/settings/audit', labelKey: 'nav.settings.audit', icon: IconHistory },
       { name: 'version-history', path: '/settings/version-history', labelKey: 'versionHistory.title', icon: IconHistory },
+      { name: 'ai-model', path: '/settings/ai-model', labelKey: 'aiModel.title', icon: IconRobot },
+      { name: 'mcp-service', path: '/settings/mcp-service', labelKey: 'mcp.title', icon: IconShareAlt },
       { name: 'account', path: '/settings/account', labelKey: 'account.title', icon: IconUser },
     ],
   },

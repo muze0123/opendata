@@ -7,7 +7,8 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "pnpm --dir frontend dev",
+    "dev": "node scripts/dev-business.mjs",
+    "dev:frontend": "pnpm --dir frontend dev",
     "build": "pnpm --dir frontend build",
     "preview": "pnpm --dir frontend preview",
     "typecheck": "pnpm --dir frontend typecheck",

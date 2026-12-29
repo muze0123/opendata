@@ -1,11 +1,29 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { selectDevPort, matchesSession } from './lib/business-dev-runtime.mjs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+async function localAiKey(dataDirectory) {
+  const keyPath = `${dataDirectory}.ai-key`;
+  try {
+    return (await readFile(keyPath, 'utf8')).trim();
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  await mkdir(dirname(keyPath), { recursive: true });
+  const key = randomBytes(32).toString('base64');
+  try {
+    await writeFile(keyPath, `${key}\n`, { flag: 'wx', mode: 0o600 });
+    return key;
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    return (await readFile(keyPath, 'utf8')).trim();
+  }
+}
+
 async function main() {
   const preferredBackend = Number(process.env.OPENDATA_PORT || 4320);
   const preferredFrontend = Number(process.env.OPENDATA_FRONTEND_PORT || 5173);
@@ -26,7 +44,7 @@ async function main() {
   if (backendPort !== preferredBackend) console.log(`后端端口 ${preferredBackend} 已占用，改用 ${backendPort}`);
   if (frontendPort !== preferredFrontend) console.log(`前端端口 ${preferredFrontend} 已占用，改用 ${frontendPort}`);
   if (!reuseBackend) {
-    const data = process.env.OPENDATA_LOCAL_DATA_DIR ? resolve(root, 'backend/application', process.env.OPENDATA_LOCAL_DATA_DIR) : resolve(root, 'backend/application/.local-data/postgres');
+    const data = resolve(root, 'backend/application', env.OPENDATA_LOCAL_DATA_DIR || '.local-data/postgres');
     let pid;
     try { pid = Number((await readFile(resolve(data, 'postmaster.pid'), 'utf8')).split('\n')[0]); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -35,6 +53,7 @@ async function main() {
       try { process.kill(pid, 0); } catch (error) { if (error.code === 'ESRCH') running = false; else throw error; }
       if (running) throw new Error(`已有本地数据库正在运行：${data}。请在原 backend:dev 终端按 Ctrl+C 后重试；或设置与原服务一致的 OPENDATA_DEV_TOKEN 以复用服务。现有服务和数据未修改。`);
     }
+    env.OPENDATA_AI_ENCRYPTION_KEY ||= await localAiKey(data);
   }
   const children = [];
   let closing = false;
@@ -67,7 +86,8 @@ async function main() {
     stop(1);
   } else if (!closing) {
     launch('pnpm', ['--dir', 'frontend', 'exec', 'vite', '--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort']);
-    console.log(`Business tasks: http://127.0.0.1:${frontendPort}/tasks/business`);
+    console.log(`系统平台：http://127.0.0.1:${frontendPort}/`);
+    console.log(`AI模型配置：http://127.0.0.1:${frontendPort}/settings/ai-model`);
   }
 
 }
